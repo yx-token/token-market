@@ -29,6 +29,7 @@ const {
   openInstalledApp,
   spawnDetached,
   waitHttpOk,
+  startDshWeb,
   findInstalledApp,
   throwIfCancelled,
   yieldEventLoop,
@@ -1023,7 +1024,6 @@ async function applyClientConfig(payload, client, opts = {}) {
   }
 
   if (client === 'deepseek-harness') {
-    const webUrl = 'http://127.0.0.1:3080'
     let pack
     try {
       pack = await ensureDeepSeekHarness(onProgress)
@@ -1036,24 +1036,22 @@ async function applyClientConfig(payload, client, opts = {}) {
       }
     }
     const r = writeDeepSeekHarness(payload)
-    const args = [...(pack.args || []), 'web', '--no-open']
-    const started = spawnDetached(pack.bin, args, { env: { DSH_HOME: dshHomeDir() } })
-    let ready = false
-    if (started) {
-      if (typeof onProgress === 'function') onProgress({ message: '正在打开 DeepSeek Harness…' })
-      ready = await waitHttpOk(webUrl, 60000)
-    }
+    // 新版 dsh 必须打开启动日志里的 ?token= URL；裸 3080 会 401
+    const boot = await startDshWeb(pack.bin, pack.args || [], {
+      onProgress,
+      env: { DSH_HOME: dshHomeDir() },
+      timeoutMs: 60000,
+    })
+    const webUrl = boot.ok && boot.url ? boot.url : null
     return {
       mode: 'files',
-      detail: ready
-        ? 'DeepSeek Harness 已配好闲猫，即将打开'
-        : started
-          ? 'DeepSeek Harness 已配好，若没自动打开请点下方按钮'
-          : 'DeepSeek Harness 启动失败，请点「打开安装说明」',
+      detail: webUrl
+        ? 'DeepSeek Harness 已配好闲猫，即将打开（已带鉴权链接）'
+        : (boot.error || 'DeepSeek Harness 启动失败，请点「打开安装说明」'),
       urls: [],
-      helpUrl: ready || started ? undefined : 'https://github.com/deepseek-ai/deepseek-harness',
+      helpUrl: webUrl ? undefined : 'https://github.com/deepseek-ai/deepseek-harness',
       wrote: r.wrote,
-      openWeb: ready || started ? webUrl : undefined,
+      openWeb: webUrl || undefined,
     }
   }
 

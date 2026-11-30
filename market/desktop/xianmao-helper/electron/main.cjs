@@ -1986,8 +1986,24 @@ ipcMain.handle('one-click:open-agent', async (_e, clientId) => {
   if (!agent) return { ok: false, error: '未知客户端' }
   const st = probeAgentInstalled(agent.id)
   if (agent.open === 'web') {
-    await shell.openExternal('http://127.0.0.1:3080')
-    return { ok: true }
+    const { startDshWeb, whichBin, ensureDeepSeekHarness, dshHomeDir } = require('./auto-install.cjs')
+    // startDshWeb 会先探测已保存的 ?token= 链接，失效再重新拉起
+    try {
+      const pack = st.cliBin
+        ? { bin: st.cliBin, args: [] }
+        : await ensureDeepSeekHarness(() => {})
+      const boot = await startDshWeb(pack.bin || whichBin('dsh') || whichBin('dsh.cmd'), pack.args || [], {
+        env: { DSH_HOME: dshHomeDir() },
+        timeoutMs: 45000,
+      })
+      if (!boot.url) {
+        return { ok: false, error: boot.error || '未拿到鉴权链接，请先点「一键使用」重新启动' }
+      }
+      await shell.openExternal(boot.url)
+      return { ok: true }
+    } catch (err) {
+      return { ok: false, error: err instanceof Error ? err.message : '无法启动 DeepSeek Harness' }
+    }
   }
   if (agent.open === 'cli') {
     const bin = st.cliBin

@@ -1036,6 +1036,148 @@ function dshHomeDir() {
   return process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
 }
 
+function dshWebAuthUrlFile() {
+  return path.join(dshHomeDir(), 'xianmao-web-url.txt')
+}
+
+function readDshWebAuthUrl() {
+  try {
+    const u = fs.readFileSync(dshWebAuthUrlFile(), 'utf8').trim()
+    if (/^https?:\/\/\S+\?token=\S+/i.test(u)) return u
+  } catch {
+    /* ignore */
+  }
+  return null
+}
+
+function writeDshWebAuthUrl(url) {
+  const u = String(url || '').trim()
+  if (!u) return
+  fs.mkdirSync(dshHomeDir(), { recursive: true })
+  fs.writeFileSync(dshWebAuthUrlFile(), `${u}\n`, 'utf8')
+}
+
+function extractDshWebAuthUrl(text) {
+  const s = String(text || '')
+  const m =
+    s.match(/dsh\s+web:\s*(https?:\/\/[^\s]+)/i) ||
+    s.match(/(https?:\/\/(?:127\.0\.0\.1|localhost):\d+\/\?token=[^\s"'<>]+)/i)
+  return m ? m[1].replace(/[.,;]+$/, '') : null
+}
+
+async function probeDshAuthUrl(url, timeoutMs = 3000) {
+  if (!url) return false
+  return new Promise((resolve) => {
+    const lib = String(url).startsWith('https') ? https : http
+    const req = lib.get(url, { timeout: timeoutMs }, (res) => {
+      res.resume()
+      // 带 token 的首次访问通常 302/200；401 说明 token 已失效
+      resolve(!!(res.statusCode && res.statusCode >= 200 && res.statusCode < 400))
+    })
+    req.on('error', () => resolve(false))
+    req.on('timeout', () => {
+      req.destroy()
+      resolve(false)
+    })
+  })
+}
+
+/**
+ * 启动 dsh web（--no-open），从 stdout 抓取带 ?token= 的鉴权 URL。
+ * 新版 dsh 打开裸 127.0.0.1:3080 会 401。
+ */
+async function startDshWeb(bin, extraArgs = [], opts = {}) {
+  const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
+  const timeoutMs = Number(opts.timeoutMs) || 60000
+  const existing = readDshWebAuthUrl()
+  if (existing && (await probeDshAuthUrl(existing))) {
+    return { ok: true, url: existing, reused: true }
+  }
+
+  if (!bin) return { ok: false, url: null }
+  if (onProgress) onProgress({ message: '正在启动 DeepSeek Harness…' })
+
+  return new Promise((resolve) => {
+    let settled = false
+    let buf = ''
+    let authUrl = null
+    const args = [...(Array.isArray(extraArgs) ? extraArgs : []), 'web', '--no-open'].map(String)
+    let child
+    try {
+      child = spawn(bin, args, {
+        detached: true,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: { ...process.env, ...(opts.env || {}), DSH_HOME: dshHomeDir() },
+        cwd: opts.cwd || os.homedir(),
+        shell: isWin(),
+        windowsHide: true,
+      })
+    } catch (err) {
+      resolve({ ok: false, url: null, error: err instanceof Error ? err.message : String(err) })
+      return
+    }
+
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      try {
+        child.stdout?.removeAllListeners()
+        child.stderr?.removeAllListeners()
+      } catch {
+        /* ignore */
+      }
+      try {
+        child.unref()
+      } catch {
+        /* ignore */
+      }
+      resolve(result)
+    }
+
+    const onChunk = (chunk) => {
+      buf += String(chunk)
+      if (buf.length > 64 * 1024) buf = buf.slice(-32 * 1024)
+      if (!authUrl) {
+        authUrl = extractDshWebAuthUrl(buf)
+        if (authUrl) {
+          writeDshWebAuthUrl(authUrl)
+          finish({ ok: true, url: authUrl, reused: false })
+        }
+      }
+    }
+    child.stdout?.on('data', onChunk)
+    child.stderr?.on('data', onChunk)
+    child.on('error', (err) => {
+      finish({ ok: false, url: null, error: err instanceof Error ? err.message : String(err) })
+    })
+    child.on('exit', (code) => {
+      if (settled) return
+      // 端口占用时，尝试复用已保存的鉴权 URL
+      const saved = readDshWebAuthUrl()
+      if (saved) {
+        finish({ ok: true, url: saved, reused: true, warn: `dsh exit ${code}` })
+        return
+      }
+      finish({ ok: false, url: null, error: `dsh 退出（code=${code}）` })
+    })
+
+    const timer = setTimeout(() => {
+      if (authUrl) {
+        finish({ ok: true, url: authUrl, reused: false })
+        return
+      }
+      const saved = readDshWebAuthUrl()
+      if (saved) {
+        finish({ ok: true, url: saved, reused: true, warn: 'timeout-fallback' })
+        return
+      }
+      // 不要回落裸 3080：新版 dsh 无 token 必 401
+      finish({ ok: false, url: null, error: '未捕获到鉴权 URL，请重试「一键使用」' })
+    }, timeoutMs)
+  })
+}
+
 /** 安装 @deepseek-ai/dsh（Node Web UI），返回可执行 bin。 */
 async function ensureDeepSeekHarness(onProgress) {
   refreshUserPath()
@@ -1964,6 +2106,8 @@ module.exports = {
   ensurePaseo,
   ensureZCode,
   dshHomeDir,
+  startDshWeb,
+  readDshWebAuthUrl,
   chatGPTDesktopUrl,
   chatGPTDesktopDmgUrl: chatGPTDesktopUrl, // 兼容旧名
   openInstalledApp,
