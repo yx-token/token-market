@@ -27,7 +27,7 @@ const doneGuide = document.getElementById('doneGuide')
 
 let SITE = ''
 let LOGIN = ''
-const WALLET_POLL_MS = 5000
+const WALLET_POLL_MS = 30000
 const RECHARGE_POLL_MS = 2000
 
 async function refreshSiteLinks() {
@@ -621,25 +621,35 @@ async function startSetupAfterPreflight(client) {
 }
 
 async function loadVendorsForAgents(agents) {
-  if (!window.xianmaoHelper?.vendors) return
   const list = Array.isArray(agents) ? agents : []
-  await Promise.all(
-    list.map(async (a) => {
-      if (!a?.id || vendorCache[a.id]) return
-      try {
-        const r = await window.xianmaoHelper.vendors(a.id)
-        if (r?.ok && Array.isArray(r.vendors) && r.vendors.length) {
-          vendorCache[a.id] = r.vendors
-          if (!vendorSelection[a.id]) {
-            const d = r.vendors.find((v) => v.default) || r.vendors[0]
-            vendorSelection[a.id] = d.platform
-          }
-        }
-      } catch {
-        /* ignore */
+  // 优先用 agents 接口带回的本地厂商清单，避免一打开就打 N 个 HTTP 把界面卡死
+  for (const a of list) {
+    if (!a?.id || vendorCache[a.id]) continue
+    if (Array.isArray(a.vendors) && a.vendors.length) {
+      vendorCache[a.id] = a.vendors
+      if (!vendorSelection[a.id]) {
+        const d = a.vendors.find((v) => v.default) || a.vendors[0]
+        vendorSelection[a.id] = d.platform
       }
-    }),
-  )
+    }
+  }
+  // 仅对还没有缓存、且支持多厂商的 Agent 按需补一次远程（串行，避免打爆主进程）
+  if (!window.xianmaoHelper?.vendors) return
+  for (const a of list) {
+    if (!a?.id || !a.multi_vendor || vendorCache[a.id]) continue
+    try {
+      const r = await window.xianmaoHelper.vendors(a.id)
+      if (r?.ok && Array.isArray(r.vendors) && r.vendors.length) {
+        vendorCache[a.id] = r.vendors
+        if (!vendorSelection[a.id]) {
+          const d = r.vendors.find((v) => v.default) || r.vendors[0]
+          vendorSelection[a.id] = d.platform
+        }
+      }
+    } catch {
+      /* ignore */
+    }
+  }
 }
 
 function preferChannels(channels) {

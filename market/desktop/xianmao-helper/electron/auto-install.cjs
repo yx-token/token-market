@@ -334,11 +334,25 @@ function refreshUserPath() {
   prependPath(dirs)
 }
 
-function whichBin(name) {
-  refreshUserPath()
+/** which 结果短时缓存，避免列表刷新时对每个 Agent 反复 spawnSync。 */
+const whichBinCache = new Map()
+const WHICH_BIN_TTL_MS = 12000
+
+function invalidateWhichBinCache() {
+  whichBinCache.clear()
+}
+
+function whichBin(name, opts = {}) {
+  const key = String(name || '')
+  if (!key) return ''
+  if (!opts.skipCache) {
+    const hit = whichBinCache.get(key)
+    if (hit && Date.now() - hit.at < WHICH_BIN_TTL_MS) return hit.path
+  }
+  if (!opts.skipPathRefresh) refreshUserPath()
   const candidates = []
   if (isWin()) {
-    const r = spawnSync('where', [name], { encoding: 'utf8', shell: true, env: process.env })
+    const r = spawnSync('where', [name], { encoding: 'utf8', shell: true, env: process.env, timeout: 5000 })
     if (r.status === 0) {
       for (const line of String(r.stdout || '').split(/\r?\n/)) {
         if (line.trim()) candidates.push(line.trim())
@@ -356,7 +370,7 @@ function whichBin(name) {
       if (fs.existsSync(p)) candidates.push(p)
     }
   } else {
-    const r = spawnSync('which', [name], { encoding: 'utf8', env: process.env })
+    const r = spawnSync('which', [name], { encoding: 'utf8', env: process.env, timeout: 5000 })
     if (r.status === 0 && r.stdout.trim()) candidates.push(r.stdout.trim())
     const extras = [
       path.join(os.homedir(), '.local', 'bin', name),
@@ -369,13 +383,16 @@ function whichBin(name) {
       if (fs.existsSync(p)) candidates.push(p)
     }
   }
-  return candidates.find((p) => {
-    try {
-      return fs.existsSync(p)
-    } catch {
-      return false
-    }
-  }) || ''
+  const found =
+    candidates.find((p) => {
+      try {
+        return fs.existsSync(p)
+      } catch {
+        return false
+      }
+    }) || ''
+  whichBinCache.set(key, { at: Date.now(), path: found })
+  return found
 }
 
 /** 把 ~/.local/bin 写进常见 shell 配置，新开终端也能找到 claude。 */
@@ -1040,6 +1057,10 @@ function dshWebAuthUrlFile() {
   return path.join(dshHomeDir(), 'xianmao-web-url.txt')
 }
 
+function dshWebPort() {
+  return 3080
+}
+
 function readDshWebAuthUrl() {
   try {
     const u = fs.readFileSync(dshWebAuthUrlFile(), 'utf8').trim()
@@ -1055,6 +1076,14 @@ function writeDshWebAuthUrl(url) {
   if (!u) return
   fs.mkdirSync(dshHomeDir(), { recursive: true })
   fs.writeFileSync(dshWebAuthUrlFile(), `${u}\n`, 'utf8')
+}
+
+function clearDshWebAuthUrl() {
+  try {
+    fs.unlinkSync(dshWebAuthUrlFile())
+  } catch {
+    /* ignore */
+  }
 }
 
 function extractDshWebAuthUrl(text) {
@@ -1082,9 +1111,85 @@ async function probeDshAuthUrl(url, timeoutMs = 3000) {
   })
 }
 
+/** 释放 dsh web 端口。旧进程占着 3080 时，新启动拿不到 token，只能 401。 */
+function freeDshWebPort(port = dshWebPort()) {
+  const p = Number(port) || 3080
+  try {
+    if (isWin()) {
+      const r = spawnSync('netstat', ['-ano'], { encoding: 'utf8', windowsHide: true, timeout: 8000 })
+      const pids = new Set()
+      for (const line of String(r.stdout || '').split(/\r?\n/)) {
+        if (!/LISTENING/i.test(line)) continue
+        if (!new RegExp(`[:\\.]${p}\\s`).test(line) && !line.includes(`:${p} `)) continue
+        const m = line.trim().match(/(\d+)\s*$/)
+        if (m) pids.add(m[1])
+      }
+      for (const pid of pids) {
+        spawnSync('taskkill', ['/PID', String(pid), '/F', '/T'], {
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 8000,
+        })
+      }
+      return pids.size
+    }
+    const r = spawnSync('lsof', [`-tiTCP:${p}`, '-sTCP:LISTEN'], {
+      encoding: 'utf8',
+      timeout: 5000,
+    })
+    const pids = String(r.stdout || '')
+      .trim()
+      .split(/\s+/)
+      .filter(Boolean)
+    for (const pid of pids) {
+      try {
+        process.kill(Number(pid), 'SIGTERM')
+      } catch {
+        try {
+          process.kill(Number(pid), 'SIGKILL')
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+    return pids.length
+  } catch {
+    return 0
+  }
+}
+
+/**
+ * 通过伪终端启动，避免 Node 在非 TTY 管道下缓冲 stdout，导致永远抓不到 `dsh web:` 行。
+ */
+function spawnDshWebProcess(bin, args, spawnOpts) {
+  if (isMac()) {
+    try {
+      // BSD script: script [-q] [file] [command ...]
+      return spawn('script', ['-q', '/dev/null', bin, ...args], {
+        ...spawnOpts,
+        shell: false,
+      })
+    } catch {
+      /* fall through */
+    }
+  } else if (!isWin()) {
+    try {
+      // util-linux script: script -q -c 'cmd' /dev/null
+      const cmd = [bin, ...args].map((p) => (/\s/.test(p) ? JSON.stringify(p) : p)).join(' ')
+      return spawn('script', ['-q', '-c', cmd, '/dev/null'], {
+        ...spawnOpts,
+        shell: false,
+      })
+    } catch {
+      /* fall through */
+    }
+  }
+  return spawn(bin, args, { ...spawnOpts, shell: isWin() })
+}
+
 /**
  * 启动 dsh web（--no-open），从 stdout 抓取带 ?token= 的鉴权 URL。
- * 新版 dsh 打开裸 127.0.0.1:3080 会 401。
+ * 新版 dsh 打开裸 127.0.0.1:3080 会 401；token 随进程变，不能盲信旧链接。
  */
 async function startDshWeb(bin, extraArgs = [], opts = {}) {
   const onProgress = typeof opts.onProgress === 'function' ? opts.onProgress : null
@@ -1094,22 +1199,33 @@ async function startDshWeb(bin, extraArgs = [], opts = {}) {
     return { ok: true, url: existing, reused: true }
   }
 
-  if (!bin) return { ok: false, url: null }
+  if (!bin) return { ok: false, url: null, error: '未找到 dsh' }
   if (onProgress) onProgress({ message: '正在启动 DeepSeek Harness…' })
+
+  // 旧实例占端口且我们没有有效 token → 先清掉再拉起，否则必 401
+  clearDshWebAuthUrl()
+  freeDshWebPort(dshWebPort())
+  await sleep(400)
+
+  const args = [...(Array.isArray(extraArgs) ? extraArgs : []), 'web', '--no-open'].map(String)
 
   return new Promise((resolve) => {
     let settled = false
     let buf = ''
     let authUrl = null
-    const args = [...(Array.isArray(extraArgs) ? extraArgs : []), 'web', '--no-open'].map(String)
     let child
     try {
-      child = spawn(bin, args, {
+      child = spawnDshWebProcess(bin, args, {
         detached: true,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: { ...process.env, ...(opts.env || {}), DSH_HOME: dshHomeDir() },
+        env: {
+          ...process.env,
+          ...(opts.env || {}),
+          DSH_HOME: dshHomeDir(),
+          // 尽量让 Node 子进程少缓冲
+          NODE_OPTIONS: [process.env.NODE_OPTIONS, '--no-warnings'].filter(Boolean).join(' '),
+        },
         cwd: opts.cwd || os.homedir(),
-        shell: isWin(),
         windowsHide: true,
       })
     } catch (err) {
@@ -1153,13 +1269,17 @@ async function startDshWeb(bin, extraArgs = [], opts = {}) {
     })
     child.on('exit', (code) => {
       if (settled) return
-      // 端口占用时，尝试复用已保存的鉴权 URL
-      const saved = readDshWebAuthUrl()
-      if (saved) {
-        finish({ ok: true, url: saved, reused: true, warn: `dsh exit ${code}` })
+      const extracted = extractDshWebAuthUrl(buf)
+      if (extracted) {
+        writeDshWebAuthUrl(extracted)
+        finish({ ok: true, url: extracted, reused: false, warn: `dsh exit ${code}` })
         return
       }
-      finish({ ok: false, url: null, error: `dsh 退出（code=${code}）` })
+      finish({
+        ok: false,
+        url: null,
+        error: `dsh 退出（code=${code}），未打印鉴权链接`,
+      })
     })
 
     const timer = setTimeout(() => {
@@ -1167,12 +1287,12 @@ async function startDshWeb(bin, extraArgs = [], opts = {}) {
         finish({ ok: true, url: authUrl, reused: false })
         return
       }
-      const saved = readDshWebAuthUrl()
-      if (saved) {
-        finish({ ok: true, url: saved, reused: true, warn: 'timeout-fallback' })
+      const extracted = extractDshWebAuthUrl(buf)
+      if (extracted) {
+        writeDshWebAuthUrl(extracted)
+        finish({ ok: true, url: extracted, reused: false, warn: 'timeout-extracted' })
         return
       }
-      // 不要回落裸 3080：新版 dsh 无 token 必 401
       finish({ ok: false, url: null, error: '未捕获到鉴权 URL，请重试「一键使用」' })
     }, timeoutMs)
   })
@@ -1188,7 +1308,8 @@ async function ensureDeepSeekHarness(onProgress) {
   if (typeof onProgress === 'function') onProgress({ message: '正在安装 DeepSeek Harness…' })
   const npm = runNpmGlobal('@deepseek-ai/dsh', onProgress, 'DeepSeek Harness')
   refreshUserPath()
-  bin = whichBin('dsh') || whichBin('dsh.cmd')
+  invalidateWhichBinCache()
+  bin = whichBin('dsh', { skipCache: true }) || whichBin('dsh.cmd', { skipCache: true })
   if (npm.status === 0 && bin) {
     ensureShellPathHint(path.dirname(bin))
     return { already: false, installed: true, bin, via: 'npm' }
@@ -2108,6 +2229,8 @@ module.exports = {
   dshHomeDir,
   startDshWeb,
   readDshWebAuthUrl,
+  freeDshWebPort,
+  invalidateWhichBinCache,
   chatGPTDesktopUrl,
   chatGPTDesktopDmgUrl: chatGPTDesktopUrl, // 兼容旧名
   openInstalledApp,

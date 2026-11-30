@@ -4,7 +4,7 @@
 const fs = require('fs')
 const path = require('path')
 
-const { preferredVendor, isMultiVendor } = require('./vendors.cjs')
+const { preferredVendor, isMultiVendor, AGENT_VENDORS, platformLabel } = require('./vendors.cjs')
 
 const LOGO_DIR = path.join(__dirname, '..', 'ui', 'assets', 'agents')
 
@@ -29,12 +29,20 @@ function isUsableLogoFile(file) {
   }
 }
 
+const logoCache = new Map()
+
 function resolveAgentLogo(id) {
+  if (logoCache.has(id)) return logoCache.get(id)
+  let logo = null
   for (const ext of ['.svg', '.png', '.webp', '.ico']) {
     const file = path.join(LOGO_DIR, `${id}${ext}`)
-    if (isUsableLogoFile(file)) return `./assets/agents/${id}${ext}`
+    if (isUsableLogoFile(file)) {
+      logo = `./assets/agents/${id}${ext}`
+      break
+    }
   }
-  return null
+  logoCache.set(id, logo)
+  return logo
 }
 
 /**
@@ -136,14 +144,32 @@ function getAgent(id) {
   return AGENTS.find((a) => a.id === id) || null
 }
 
-function probeAgentInstalled(id) {
+function localVendorsFor(agentId) {
+  const def = preferredVendor(agentId)
+  const raw = Object.prototype.hasOwnProperty.call(AGENT_VENDORS, agentId) ? AGENT_VENDORS[agentId] : null
+  const list = Array.isArray(raw)
+    ? raw
+    : raw === null
+      ? ['openai', 'anthropic', 'gemini', 'deepseek', 'kimi', 'composite']
+      : [def]
+  return list.map((p) => ({
+    platform: p,
+    label: platformLabel(p),
+    default: p === def,
+  }))
+}
+
+function probeAgentInstalled(id, opts = {}) {
   const { findInstalledApp, whichBin, refreshUserPath } = require('./auto-install.cjs')
-  // 安装刚结束时 PATH 可能还没进探测；每次探测前刷新
-  try {
-    refreshUserPath()
-  } catch {
-    /* ignore */
+  // 列表批量探测时由调用方统一 refresh，避免每个 Agent 都扫一遍 PATH
+  if (!opts.skipPathRefresh) {
+    try {
+      refreshUserPath()
+    } catch {
+      /* ignore */
+    }
   }
+  const whichOpts = { skipPathRefresh: true }
   const win = process.platform === 'win32'
   switch (id) {
     case 'codex': {
@@ -160,12 +186,12 @@ function probeAgentInstalled(id) {
           : ['ChatGPT.app', 'Codex.app', 'ChatGPT Codex.app'],
       )
       const msixApp = win && isChatGPTWinPackageInstalled() ? CHATGPT_WIN_APPPATH : null
-      const cli = whichBin('codex') || whichBin('codex.cmd') || whichBin('codex.exe')
+      const cli = whichBin('codex', whichOpts) || whichBin('codex.cmd', whichOpts) || whichBin('codex.exe', whichOpts)
       const appPath = app || msixApp || null
       return { installed: !!(appPath || cli), appPath, cliBin: cli || null }
     }
     case 'claude-code': {
-      const cli = whichBin('claude') || whichBin('claude.cmd')
+      const cli = whichBin('claude', whichOpts) || whichBin('claude.cmd', whichOpts)
       return { installed: !!cli, cliBin: cli || null }
     }
     case 'claude-desktop': {
@@ -173,15 +199,15 @@ function probeAgentInstalled(id) {
       return { installed: !!app, appPath: app || null }
     }
     case 'pi': {
-      const cli = whichBin('pi') || whichBin('pi.cmd')
+      const cli = whichBin('pi', whichOpts) || whichBin('pi.cmd', whichOpts)
       return { installed: !!cli, cliBin: cli || null }
     }
     case 'hermes': {
-      const cli = whichBin('hermes') || whichBin('hermes.cmd')
+      const cli = whichBin('hermes', whichOpts) || whichBin('hermes.cmd', whichOpts)
       return { installed: !!cli, cliBin: cli || null }
     }
     case 'openclaw': {
-      const cli = whichBin('openclaw') || whichBin('openclaw.cmd')
+      const cli = whichBin('openclaw', whichOpts) || whichBin('openclaw.cmd', whichOpts)
       return { installed: !!cli, cliBin: cli || null }
     }
     case 'paseo': {
@@ -193,7 +219,7 @@ function probeAgentInstalled(id) {
       return { installed: !!app, appPath: app || null }
     }
     case 'deepseek-harness': {
-      const cli = whichBin('dsh') || whichBin('dsh.cmd')
+      const cli = whichBin('dsh', whichOpts) || whichBin('dsh.cmd', whichOpts)
       return { installed: !!cli, cliBin: cli || null }
     }
     case 'obsidian': {
@@ -224,15 +250,24 @@ function probeAgentInstalled(id) {
 }
 
 function listAgentsStatus() {
+  const { refreshUserPath } = require('./auto-install.cjs')
+  try {
+    refreshUserPath()
+  } catch {
+    /* ignore */
+  }
   return AGENTS.map((a) => {
-    const st = probeAgentInstalled(a.id)
+    const st = probeAgentInstalled(a.id, { skipPathRefresh: true })
+    const multi = isMultiVendor(a.id)
     return {
       ...a,
       installed: !!st.installed,
       appPath: st.appPath || null,
       cliBin: st.cliBin || null,
-      multi_vendor: isMultiVendor(a.id),
+      multi_vendor: multi,
       default_vendor: preferredVendor(a.id),
+      // 本地厂商清单，避免一打开就对每个 Agent 打 HTTP
+      vendors: localVendorsFor(a.id),
       third_party: a.thirdParty !== false,
       logo: resolveAgentLogo(a.id),
     }
