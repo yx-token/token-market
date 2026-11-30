@@ -972,13 +972,19 @@ async function resolveVendorKey(creds, client, platform) {
     })
     const body = await res.json().catch(() => ({}))
     if (!res.ok) {
-      const msg = body?.error?.message || body?.message || body?.error?.code || `HTTP ${res.status}`
+      const code = body?.error?.code || body?.code || ''
+      const msg = body?.error?.message || body?.message || code || `HTTP ${res.status}`
       if (isInvalidAPIKeyMessage(msg) || res.status === 401) {
         const err = new Error(
           '登录会话或本地密钥已失效，正在打开浏览器重新授权以自动获取最新厂商密钥…',
         )
         err.code = 'HELPER_AUTH_EXPIRED'
         throw err
+      }
+      if (code === 'NO_POOL' || /no guarantee pool/i.test(String(msg))) {
+        throw new Error(
+          `没有可用的 ${platformLabel(want)} 保障池，无法为该客户端取密钥。请换有对应厂商池的客户端，或等管理端上架后再试。`,
+        )
       }
       throw new Error(msg)
     }
@@ -1028,9 +1034,19 @@ async function resolveVendorKey(creds, client, platform) {
 }
 
 function enqueueLocalSetup(client, send, opts = {}) {
-  const { isKnownAgent } = require('./agents.cjs')
+  const { isKnownAgent, agentAcceptsThirdParty, getAgent } = require('./agents.cjs')
   if (!isKnownAgent(client)) {
     send({ step: 'error', status: 'error', message: `不支持的客户端：${client}` })
+    return Promise.resolve()
+  }
+  // 闲猫是第三方网关：客户端不能配第三方 API 地址时，取密钥也没用
+  if (!agentAcceptsThirdParty(client)) {
+    const name = getAgent(client)?.name || client
+    send({
+      step: 'error',
+      status: 'error',
+      message: `${name} 无法配置第三方 API 地址，不能使用闲猫。请换支持自定义接口地址的客户端。`,
+    })
     return Promise.resolve()
   }
   const bound = readBoundAccount()
@@ -1052,6 +1068,14 @@ function enqueueLocalSetup(client, send, opts = {}) {
     return Promise.resolve()
   }
   const platform = String(opts.platform || '').trim()
+  if (!platform) {
+    send({
+      step: 'error',
+      status: 'error',
+      message: '没有对应厂商的保障池，无法取密钥。请换有可用保障池的客户端，或等管理端上架后再试。',
+    })
+    return Promise.resolve()
+  }
   const seq = ++oneClickJobSeq
   const epoch = oneClickCancelEpoch
   const jobSend = bindProgress(send)

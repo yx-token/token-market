@@ -44,7 +44,8 @@ var oneClickAgentVendors = map[string][]string{
 	"claude-code":      {"anthropic"},
 	"claude-desktop":   {"anthropic"},
 	"obsidian":         {"anthropic"},
-	"deepseek-harness": {"deepseek"},
+	// DeepSeek Harness 可配第三方 OpenAI 兼容地址，与闲猫网关兼容，不锁 deepseek
+	"deepseek-harness": nil,
 	"gemini":           {"gemini"},
 	"kimi-code":        {"kimi", "openai"},
 	// 以下为多厂商（OpenAI 兼容 / 可切厂商）
@@ -209,14 +210,8 @@ func ListOneClickVendors(client string, pools []scheduling.Pool) ([]OneClickVend
 	}
 	def := preferredOneClickPlatform(client)
 	if len(out) == 0 {
-		// 库里暂时没有池时仍返回声明支持的厂商，便于下拉展示
-		if supported == nil {
-			out = append(out, OneClickVendorOption{Platform: def, Label: platformLabel(def), Default: true})
-			return out, nil
-		}
-		for _, p := range supported {
-			out = append(out, OneClickVendorOption{Platform: p, Label: platformLabel(p)})
-		}
+		// 没有实际上架的对应保障池时返回空列表，避免助手下拉可选却取不到对应厂商密钥
+		return out, nil
 	}
 	marked := false
 	for i := range out {

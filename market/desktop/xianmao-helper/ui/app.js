@@ -475,29 +475,54 @@ function renderAgents(state) {
     const actions = document.createElement('div')
     actions.className = 'agent-actions'
 
+    const acceptsThirdParty = a.third_party !== false
+    if (!acceptsThirdParty) {
+      const note = document.createElement('span')
+      note.className = 'badge badge-off'
+      note.textContent = '不支持闲猫'
+      note.title = '此客户端无法配置第三方 API 地址，闲猫网关用不了'
+      badges.appendChild(note)
+    }
+
     const vendorWrap = document.createElement('label')
     vendorWrap.className = 'agent-vendor'
-    vendorWrap.title = '按厂商从保障池取密钥；Codex 只能用 ChatGPT'
+    vendorWrap.title = acceptsThirdParty
+      ? '按厂商从保障池取密钥；Codex 只能用 ChatGPT'
+      : '此客户端不能配第三方地址，无法使用闲猫'
     const vendorLab = document.createElement('span')
     vendorLab.textContent = '密钥厂商'
     const vendorSel = document.createElement('select')
     vendorSel.dataset.vendorFor = a.id
-    vendorSel.disabled = !isBound || !hasCredentials
     const cached = vendorCache[a.id]
-    const opts = cached && cached.length
-      ? cached
-      : [{ platform: a.default_vendor || 'openai', label: a.default_vendor === 'anthropic' ? 'Claude' : a.default_vendor === 'gemini' ? 'Gemini' : a.default_vendor === 'deepseek' ? 'DeepSeek' : 'ChatGPT', default: true }]
-    if (!vendorSelection[a.id]) {
+    // 只展示服务端返回的「已上架保障池 ∩ 客户端支持」；没有池就不要假装可选
+    const opts = acceptsThirdParty && cached && cached.length ? cached : []
+    const hasVendor = opts.length > 0
+    if (hasVendor && !vendorSelection[a.id]) {
       const d = opts.find((o) => o.default) || opts[0]
-      vendorSelection[a.id] = d?.platform || 'openai'
+      vendorSelection[a.id] = d?.platform || ''
     }
-    for (const o of opts) {
+    if (!acceptsThirdParty) {
       const opt = document.createElement('option')
-      opt.value = o.platform
-      opt.textContent = o.label || o.platform
-      if (o.platform === vendorSelection[a.id]) opt.selected = true
+      opt.value = ''
+      opt.textContent = '不支持第三方地址'
       vendorSel.appendChild(opt)
+      vendorSelection[a.id] = ''
+    } else if (!hasVendor) {
+      const opt = document.createElement('option')
+      opt.value = ''
+      opt.textContent = '暂无可用保障池'
+      vendorSel.appendChild(opt)
+      vendorSelection[a.id] = ''
+    } else {
+      for (const o of opts) {
+        const opt = document.createElement('option')
+        opt.value = o.platform
+        opt.textContent = o.label || o.platform
+        if (o.platform === vendorSelection[a.id]) opt.selected = true
+        vendorSel.appendChild(opt)
+      }
     }
+    vendorSel.disabled = !isBound || !hasCredentials || !acceptsThirdParty || !hasVendor
     vendorSel.addEventListener('change', () => {
       vendorSelection[a.id] = vendorSel.value
     })
@@ -509,14 +534,18 @@ function renderAgents(state) {
     setupBtn.className = 'btn btn-accent'
     setupBtn.dataset.action = `setup-agent:${a.id}`
     setupBtn.textContent = a.installed ? '重新配置' : '一键使用'
-    setupBtn.disabled = !isBound || !hasCredentials
-    setupBtn.title = !isBound
-      ? '请先登录闲猫'
-      : !hasCredentials
-        ? '请先在网站点一次「一键使用」'
-        : a.installed
-          ? '按上方厂商重新取密钥并写入客户端（不再弹安装检测）'
-          : '自动安装、按厂商取密钥并打开'
+    setupBtn.disabled = !isBound || !hasCredentials || !acceptsThirdParty || !hasVendor
+    setupBtn.title = !acceptsThirdParty
+      ? '此客户端无法配置第三方 API 地址，不能使用闲猫'
+      : !isBound
+        ? '请先登录闲猫'
+        : !hasCredentials
+          ? '请先在网站点一次「一键使用」'
+          : !hasVendor
+            ? '没有对应厂商的保障池，无法取密钥配置'
+            : a.installed
+              ? '按上方厂商重新取密钥并写入客户端（不再弹安装检测）'
+              : '自动安装、按厂商取密钥并打开'
 
     const openBtn = document.createElement('button')
     openBtn.type = 'button'
