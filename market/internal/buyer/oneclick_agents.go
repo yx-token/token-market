@@ -40,10 +40,10 @@ var oneClickClients = map[string]struct{}{
 // oneClickAgentVendors 每个客户端可用的保障池平台。
 // 缺省或空切片表示「多厂商」：可用任意已上架保障池，未选时默认 openai（ChatGPT）。
 var oneClickAgentVendors = map[string][]string{
-	"codex":            {"openai"},
-	"claude-code":      {"anthropic"},
-	"claude-desktop":   {"anthropic"},
-	"obsidian":         {"anthropic"},
+	"codex":          {"openai"},
+	"claude-code":    {"anthropic"},
+	"claude-desktop": {"anthropic"},
+	"obsidian":       {"anthropic"},
 	// DeepSeek Harness 可配第三方 OpenAI 兼容地址，与闲猫网关兼容，不锁 deepseek
 	"deepseek-harness": nil,
 	"gemini":           {"gemini"},
