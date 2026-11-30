@@ -139,6 +139,7 @@ func newOneClickToken() (string, error) {
 }
 
 func pickGuaranteePool(pools []scheduling.Pool, wantPlatform string) (*scheduling.Pool, error) {
+	wantPlatform = strings.TrimSpace(strings.ToLower(wantPlatform))
 	var candidates []scheduling.Pool
 	for _, p := range pools {
 		if !p.Enabled || p.Sub2APIGroupID == nil {
@@ -162,6 +163,13 @@ func pickGuaranteePool(pools []scheduling.Pool, wantPlatform string) (*schedulin
 		if candidates[i].Platform == wantPlatform {
 			return &candidates[i], nil
 		}
+	}
+	// 指定厂商时绝不串用别的池（否则助手会拿到 ChatGPT 密钥再报「厂商不符」）
+	if wantPlatform != "" {
+		return nil, httpx.BadRequest(
+			"NO_POOL",
+			"no guarantee pool for vendor "+platformLabel(wantPlatform),
+		)
 	}
 	for i := range candidates {
 		if candidates[i].Platform == "composite" {

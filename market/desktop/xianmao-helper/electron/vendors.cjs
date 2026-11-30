@@ -9,7 +9,8 @@ const AGENT_VENDORS = {
   'claude-code': ['anthropic'],
   'claude-desktop': ['anthropic'],
   obsidian: ['anthropic'],
-  'deepseek-harness': ['deepseek'],
+  // DeepSeek Harness 支持自定义 OpenAI 兼容地址，走闲猫网关即可，不锁死 deepseek 厂商
+  'deepseek-harness': null,
   gemini: ['gemini'],
   'kimi-code': ['kimi', 'openai'],
   opencode: null,

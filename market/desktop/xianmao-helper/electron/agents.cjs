@@ -37,34 +37,44 @@ function resolveAgentLogo(id) {
   return null
 }
 
+/**
+ * thirdParty: 客户端是否能配置第三方 API 地址（自定义 base URL）。
+ * 闲猫是第三方网关——不能配第三方地址的客户端不要取闲猫密钥（取了也没用）。
+ */
 const AGENTS = [
   // 专属客户端（桌面 / IDE / Web UI）
-  { id: 'codex', name: 'Codex', blurb: '写代码 · 图形/终端', open: 'app', openWhich: 'codex' },
-  { id: 'workbuddy', name: 'WorkBuddy', blurb: '腾讯 Agent 办公', open: 'app', openWhich: 'workbuddy' },
-  { id: 'zcode', name: 'ZCode', blurb: '图形编程', open: 'app', openWhich: 'zcode' },
-  { id: 'deepseek-harness', name: 'DeepSeek Harness', blurb: '浏览器里用', open: 'web', openWhich: 'deepseek-harness' },
-  { id: 'cherry-studio', name: 'Cherry Studio', blurb: '图形聊天', open: 'app', openWhich: 'cherry' },
-  { id: 'chatbox', name: 'Chatbox', blurb: '桌面聊天', open: 'app', openWhich: 'chatbox' },
-  { id: 'claude-desktop', name: 'Claude Desktop', blurb: '官方桌面窗口', open: 'app', openWhich: 'claude-desktop' },
-  { id: 'codebuddy', name: 'CodeBuddy', blurb: '腾讯编程助手', open: 'app', openWhich: 'codebuddy' },
-  { id: 'trae', name: 'Trae', blurb: '字节 AI IDE', open: 'app', openWhich: 'trae' },
-  { id: 'paseo', name: 'Paseo', blurb: '桌面调度', open: 'app', openWhich: 'paseo' },
-  { id: 'obsidian', name: 'Obsidian', blurb: '笔记桌面', open: 'app', openWhich: 'obsidian' },
+  { id: 'codex', name: 'Codex', blurb: '写代码 · 图形/终端', open: 'app', openWhich: 'codex', thirdParty: true },
+  { id: 'workbuddy', name: 'WorkBuddy', blurb: '腾讯 Agent 办公', open: 'app', openWhich: 'workbuddy', thirdParty: true },
+  { id: 'zcode', name: 'ZCode', blurb: '图形编程', open: 'app', openWhich: 'zcode', thirdParty: true },
+  { id: 'deepseek-harness', name: 'DeepSeek Harness', blurb: '浏览器里用 · 可配第三方', open: 'web', openWhich: 'deepseek-harness', thirdParty: true },
+  { id: 'cherry-studio', name: 'Cherry Studio', blurb: '图形聊天', open: 'app', openWhich: 'cherry', thirdParty: true },
+  { id: 'chatbox', name: 'Chatbox', blurb: '桌面聊天', open: 'app', openWhich: 'chatbox', thirdParty: true },
+  { id: 'claude-desktop', name: 'Claude Desktop', blurb: '官方桌面窗口', open: 'app', openWhich: 'claude-desktop', thirdParty: true },
+  { id: 'codebuddy', name: 'CodeBuddy', blurb: '腾讯编程助手', open: 'app', openWhich: 'codebuddy', thirdParty: true },
+  // Trae：免费版自定义模型仍走 Trae 云、且无稳定本地配置可写，不能可靠使用闲猫网关
+  { id: 'trae', name: 'Trae', blurb: '字节 AI IDE · 不支持闲猫', open: 'app', openWhich: 'trae', thirdParty: false },
+  { id: 'paseo', name: 'Paseo', blurb: '桌面调度', open: 'app', openWhich: 'paseo', thirdParty: true },
+  { id: 'obsidian', name: 'Obsidian', blurb: '笔记桌面', open: 'app', openWhich: 'obsidian', thirdParty: true },
   // 仅 CLI
-  { id: 'claude-code', name: 'Claude Code', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'claude-code' },
-  { id: 'pi', name: 'Pi', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'pi' },
-  { id: 'hermes', name: 'Hermes', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'hermes' },
-  { id: 'openclaw', name: 'OpenClaw', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'openclaw' },
-  { id: 'opencode', name: 'OpenCode', blurb: '终端编程', open: 'cli', openWhich: 'opencode' },
-  { id: 'cline', name: 'Cline', blurb: 'IDE / 终端 Agent', open: 'cli', openWhich: 'cline' },
-  { id: 'aider', name: 'Aider', blurb: '结对编程 · 终端', open: 'cli', openWhich: 'aider' },
-  { id: 'kimi-code', name: 'Kimi Code', blurb: 'Kimi 编程 CLI', open: 'cli', openWhich: 'kimi-code' },
-  { id: 'qwen-code', name: 'Qwen Code', blurb: '通义 / Qoder CLI', open: 'cli', openWhich: 'qwen-code' },
-  { id: 'gemini', name: 'Gemini CLI', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'gemini' },
-  { id: 'goose', name: 'Goose', blurb: 'Block 本地 Agent', open: 'cli', openWhich: 'goose' },
-  { id: 'crush', name: 'Crush', blurb: 'Charm 终端 Agent', open: 'cli', openWhich: 'crush' },
-  { id: 'kilo-code', name: 'Kilo Code', blurb: '终端编程 Agent', open: 'cli', openWhich: 'kilo-code' },
+  { id: 'claude-code', name: 'Claude Code', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'claude-code', thirdParty: true },
+  { id: 'pi', name: 'Pi', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'pi', thirdParty: true },
+  { id: 'hermes', name: 'Hermes', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'hermes', thirdParty: true },
+  { id: 'openclaw', name: 'OpenClaw', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'openclaw', thirdParty: true },
+  { id: 'opencode', name: 'OpenCode', blurb: '终端编程', open: 'cli', openWhich: 'opencode', thirdParty: true },
+  { id: 'cline', name: 'Cline', blurb: 'IDE / 终端 Agent', open: 'cli', openWhich: 'cline', thirdParty: true },
+  { id: 'aider', name: 'Aider', blurb: '结对编程 · 终端', open: 'cli', openWhich: 'aider', thirdParty: true },
+  { id: 'kimi-code', name: 'Kimi Code', blurb: 'Kimi 编程 CLI', open: 'cli', openWhich: 'kimi-code', thirdParty: true },
+  { id: 'qwen-code', name: 'Qwen Code', blurb: '通义 / Qoder CLI', open: 'cli', openWhich: 'qwen-code', thirdParty: true },
+  { id: 'gemini', name: 'Gemini CLI', blurb: '仅终端 · 无窗口', open: 'cli', openWhich: 'gemini', thirdParty: true },
+  { id: 'goose', name: 'Goose', blurb: 'Block 本地 Agent', open: 'cli', openWhich: 'goose', thirdParty: true },
+  { id: 'crush', name: 'Crush', blurb: 'Charm 终端 Agent', open: 'cli', openWhich: 'crush', thirdParty: true },
+  { id: 'kilo-code', name: 'Kilo Code', blurb: '终端编程 Agent', open: 'cli', openWhich: 'kilo-code', thirdParty: true },
 ]
+
+function agentAcceptsThirdParty(id) {
+  const a = getAgent(id)
+  return !a || a.thirdParty !== false
+}
 
 /** 终端版完成后的零基础提示（短句） */
 function cliGuideFor(clientId) {
@@ -102,9 +112,8 @@ function guiGuideFor(clientId) {
       '在对话模型下拉里选带 custom 标签的「闲猫 · …」',
     ],
     trae: [
-      'Trae 不支持静默写入自定义模型，需手动添加一次',
-      '打开 设置 → 模型 → 添加模型 → 自定义模型',
-      '粘贴 Downloads/xianmao-helper/trae-xianmao.json 里的 baseUrl / 模型 / 密钥',
+      'Trae 无法可靠使用闲猫（免费版自定义模型仍走官方云，且不能静默写入）',
+      '请改用 Cherry Studio / WorkBuddy / Codex 等支持第三方地址的客户端',
     ],
     zcode: [
       '已写入 ~/.zcode/v2/provider_config.json 并设为默认',
@@ -224,6 +233,7 @@ function listAgentsStatus() {
       cliBin: st.cliBin || null,
       multi_vendor: isMultiVendor(a.id),
       default_vendor: preferredVendor(a.id),
+      third_party: a.thirdParty !== false,
       logo: resolveAgentLogo(a.id),
     }
   })
@@ -233,6 +243,7 @@ module.exports = {
   AGENTS,
   isKnownAgent,
   getAgent,
+  agentAcceptsThirdParty,
   probeAgentInstalled,
   listAgentsStatus,
   cliGuideFor,

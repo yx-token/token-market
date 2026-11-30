@@ -176,9 +176,20 @@ func TestListOneClickVendorsFiltersByAgent(t *testing.T) {
 		}
 	}
 	require.Equal(t, "openai", def)
+
+	// DeepSeek Harness 可配第三方地址 → 多厂商；有 openai 池时应可选
+	v, err = ListOneClickVendors("deepseek-harness", pools)
+	require.NoError(t, err)
+	var hasOpenAI bool
+	for _, o := range v {
+		if o.Platform == "openai" {
+			hasOpenAI = true
+		}
+	}
+	require.True(t, hasOpenAI)
 }
 
-func TestPickGuaranteePoolPrefersPlatformThenComposite(t *testing.T) {
+func TestPickGuaranteePoolExactPlatformOnly(t *testing.T) {
 	gid := int64(1)
 	pools := []scheduling.Pool{
 		{Name: "a", Platform: "anthropic", Enabled: true, MarketPublished: true, Sub2APIGroupID: &gid},
@@ -188,7 +199,9 @@ func TestPickGuaranteePoolPrefersPlatformThenComposite(t *testing.T) {
 	p, err := pickGuaranteePool(pools, "openai")
 	require.NoError(t, err)
 	require.Equal(t, "g", p.Name)
-	p, err = pickGuaranteePool(pools, "gemini")
-	require.NoError(t, err)
-	require.Equal(t, "all", p.Name)
+	_, err = pickGuaranteePool(pools, "gemini")
+	require.Error(t, err)
+	require.Contains(t, err.Error(), "NO_POOL")
+	_, err = pickGuaranteePool(pools, "deepseek")
+	require.Error(t, err)
 }
