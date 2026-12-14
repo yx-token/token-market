@@ -173,7 +173,7 @@ onMounted(() => {
           <p>装一次，以后换客户端、换机器配置，都在助手里完成。</p>
         </div>
         <div class="gs-steps">
-          <article v-for="(c, i) in capabilities" :key="c.title" class="gs-step">
+          <article v-for="c in capabilities" :key="c.title" class="gs-step">
             <h3>{{ c.title }}</h3>
             <p>{{ c.desc }}</p>
           </article>

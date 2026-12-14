@@ -17,7 +17,8 @@ vi.mock('@/api', () => ({
   },
 }))
 
-const TOUCHED_AT = '2026-11-05T08:00:00.000Z'
+/** 相对「现在」必须在 PROMO_TTL（30 天）内，否则归因字段会被丢弃 */
+const TOUCHED_AT = new Date(Date.now() - 60_000).toISOString()
 
 function primePromo() {
   localStorage.setItem(PROMO_STORAGE_KEY, JSON.stringify({ code: 'v2ex-post', touched_at: TOUCHED_AT }))
