@@ -106,7 +106,7 @@ async function withdraw() {
         :rows="withdrawals.data.value"
         row-key="id"
       >
-        <template #cell-id="{ row }">#{{ row.id }}</template>
+        <template #cell-id="{ row }">{{ row.id }}</template>
         <template #cell-amount="{ row }">{{ money(row.amount) }}</template>
         <template #cell-channel="{ row }">{{ ({ alipay: '支付宝', bank: '银行卡', wechat: '微信' } as Record<string, string>)[row.channel] ?? row.channel }}</template>
         <template #cell-status="{ row }"><StatusBadge kind="withdrawalStatus" :value="row.status" /></template>
@@ -131,7 +131,7 @@ async function withdraw() {
         :loading="lines.loading.value"
       >
         <template #cell-hour="{ row }">{{ dateTime(row.hour) }}</template>
-        <template #cell-upstream_id="{ row }">#{{ row.upstream_id }}</template>
+        <template #cell-upstream_id="{ row }">{{ row.upstream_id }}</template>
         <template #cell-channel="{ row }"><StatusBadge kind="channel" :value="row.channel" /></template>
         <template #cell-official_cost="{ row }">{{ money(row.official_cost) }}</template>
         <template #cell-payout="{ row }">{{ money(row.payout) }}</template>

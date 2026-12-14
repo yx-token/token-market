@@ -163,6 +163,7 @@ func registerIdleCatRelay(admin *gin.RouterGroup) {
 		"DELETE promo-channels/:id",
 		"GET promo-channels/:id/daily",
 		"GET promo-channels/:id/users",
+		"GET helper-installs",
 		"GET reward-tasks/config",
 		"PUT reward-tasks/config",
 		"POST reward-tasks/ping",

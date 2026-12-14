@@ -459,7 +459,7 @@ const privacyBlocked = computed(() => privacyBlocksListing(upstream.value))
       class="xm-page-back"
     >
       <span class="xm-page-back__ico" aria-hidden="true">←</span>
-      {{ (resumeUpstreamID || upstream?.id) ? `上游 #${resumeUpstreamID || upstream?.id}` : '我的上游' }}
+      {{ (resumeUpstreamID || upstream?.id) ? `上游 ${resumeUpstreamID || upstream?.id}` : '我的上游' }}
     </RouterLink>
     <h1 class="text-[28px] font-extrabold tracking-tight text-[#1f1f1f]">发布闲置TOKEN</h1>
     <p class="mt-2 mb-6 max-w-3xl text-[15px] leading-relaxed text-[#666]">
@@ -543,7 +543,7 @@ const privacyBlocked = computed(() => privacyBlocksListing(upstream.value))
         <select v-model="resumeUpstreamID" class="xm-input">
           <option value="">— 新接入账号 —</option>
           <option v-for="u in readyUpstreams" :key="u.id" :value="u.id">
-            #{{ u.id }} {{ label('platform', u.platform).text }}{{ u.account_email ? ` · ${u.account_email}` : '' }} · {{ u.tier || u.grade || u.status }}
+            {{ u.account_email || `上游 ${u.id}` }} · {{ label('platform', u.platform).text }} · {{ u.tier || u.grade || u.status }}
           </option>
         </select>
       </div>
@@ -633,7 +633,7 @@ const privacyBlocked = computed(() => privacyBlocksListing(upstream.value))
     <!-- 4 检测 -->
     <section v-else-if="step === 4" class="xm-pub-panel" data-guide="publish-panel">
       <h2>上架检测</h2>
-      <p class="sub">质量检测可选。未检测也可以挂寄售或额度包，买家会看到「未检测」。平台回收仍须有效检测。上游 #{{ upstream?.id }}{{ upstream?.account_email ? ` · ${upstream.account_email}` : '' }}</p>
+      <p class="sub">质量检测可选。未检测也可以挂寄售或额度包，买家会看到「未检测」。平台回收仍须有效检测。{{ upstream?.account_email || (upstream?.id ? `上游 ${upstream.id}` : '') }}</p>
 
       <div class="xm-probe" :class="{ ok: probeOk, fail: probeFail }">
         <div class="font-bold text-[13px]">
@@ -819,7 +819,7 @@ const privacyBlocked = computed(() => privacyBlocksListing(upstream.value))
         <template v-else>按量通道已生效，可在市场被选用。</template>
       </p>
       <div class="rounded-[14px] bg-[#fafafa] p-4 text-left text-[14px] leading-relaxed">
-        <div>上游 <b>#{{ upstream?.id }}</b><template v-if="upstream?.account_email">（{{ upstream.account_email }}）</template> · 挂单 <b>#{{ listing?.id }}</b></div>
+        <div>上游 <b>{{ upstream?.account_email || upstream?.id }}</b> · 挂单 <b>{{ listing?.id }}</b></div>
         <div>
           形态：
           <b>{{ sku === 'pack' ? '订阅套餐' : sku === 'buyback' ? '平台回收' : '按量通道' }}</b>

@@ -69,10 +69,13 @@ export interface KeySample {
   note: string
 }
 
-/** 从市场价目表里挑一个该平台的模型，挑不到就用内置默认值。 */
+/** 从挂单白名单 / 价目表里挑一个该平台的模型；挂单短名（如 k3）对不上前缀时用首个白名单模型。 */
 function pickModel(preset: Preset, models: string[]): string {
+  if (!models.length) return preset.model
   const p = preset.prefix.toLowerCase()
-  return models.find((m) => m.toLowerCase().startsWith(p)) ?? preset.model
+  const hit = models.find((m) => m.toLowerCase().startsWith(p))
+  if (hit) return hit
+  return models[0]!
 }
 
 /**

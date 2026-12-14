@@ -102,7 +102,7 @@ async function openDetail(requestID?: string) {
       >
         <template #cell-created_at="{ row }">{{ dateTime(row.created_at) }}</template>
         <template #cell-channel="{ row }"><StatusBadge kind="channel" :value="row.channel" /></template>
-        <template #cell-listing_id="{ row }">{{ row.listing_id ? `#${row.listing_id}` : '—' }}</template>
+        <template #cell-listing_id="{ row }">{{ row.listing_id ? '商家挂单' : '—' }}</template>
         <template #cell-input_tokens="{ row }">{{ tokens(row.input_tokens) }}</template>
         <template #cell-output_tokens="{ row }">{{ tokens(row.output_tokens) }}</template>
         <template #cell-cache_tokens="{ row }">{{ tokens(row.cache_tokens) }}</template>
@@ -133,7 +133,7 @@ async function openDetail(requestID?: string) {
         row-key="hop"
         empty="没有找到这次请求的 Edge 记录"
       >
-        <template #cell-target="{ row }">{{ row.listing_id ? `挂单 #${row.listing_id}` : row.pool_id ? '默认分组' : '—' }}</template>
+        <template #cell-target="{ row }">{{ row.listing_id ? '商家挂单' : row.pool_id ? '默认分组' : '—' }}</template>
         <template #cell-end_reason="{ row }"><StatusBadge kind="endReason" :value="row.end_reason" /></template>
         <template #cell-charged="{ row }"><BuyerCostBreakdown v-if="row.charged" :value="row" /><span v-else>—</span></template>
         <template #cell-note="{ row }">{{ notes[row.note] ?? row.note }}</template>

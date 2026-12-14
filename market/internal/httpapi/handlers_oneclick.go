@@ -108,10 +108,12 @@ func (s *Server) authorizeHelperAuth(w http.ResponseWriter, r *http.Request) err
 	if err := httpx.Decode(r, &in); err != nil {
 		return err
 	}
-	out, err := s.OneClick.AuthorizeHelperAuth(r.Context(), httpx.MustUser(r).UserID, in.Code)
+	user := httpx.MustUser(r)
+	out, err := s.OneClick.AuthorizeHelperAuth(r.Context(), user.UserID, in.Code)
 	if err != nil {
 		return err
 	}
+	s.recordHelperBoundQuietly(r, user.UserID, "helper-auth")
 	w.Header().Set("Cache-Control", "no-store")
 	return ok(w, out)
 }

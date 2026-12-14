@@ -30,11 +30,28 @@ const sellerId = computed(() => {
   const n = typeof raw === 'string' && /^\d+$/.test(raw) ? Number(raw) : 0
   return Number.isSafeInteger(n) && n > 0 ? n : 0
 })
+function sellerAccountOf(sellerId: number): string {
+  const m = merchants.value.find((x) => x.seller_id === sellerId)
+  const fromSelf = String(m?.seller_account || '').trim()
+  if (fromSelf) return fromSelf
+  for (const l of m?.listings ?? []) {
+    const email = String(l.seller_account || '').trim()
+    if (email) return email
+  }
+  return ''
+}
+
+function sellerLabel(sellerId: number) {
+  return sellerAccountOf(sellerId) || '卖家'
+}
+
 const sellerOptions = computed(() => {
-  const ids = new Set(merchants.value.map(m => m.seller_id))
+  const ids = new Set(merchants.value.map((m) => m.seller_id))
   if (sellerId.value) ids.add(sellerId.value)
-  packs.value.forEach(p => ids.add(p.seller_id))
-  return [...ids].sort((a, b) => a - b)
+  packs.value.forEach((p) => ids.add(p.seller_id))
+  return [...ids]
+    .sort((a, b) => a - b)
+    .map((id) => ({ id, label: sellerLabel(id) }))
 })
 const activePacks = computed(() => packs.value.filter(p => ['active', 'provisioning'].includes(p.status)))
 const statusText: Record<CreditPack['status'], string> = {
@@ -116,7 +133,7 @@ onMounted(async () => {
         <label class="credit-shop-select">店铺
           <select :value="sellerId || ''" class="input" aria-label="选择活动包店铺" @change="selectSeller">
             <option value="">请选择商家</option>
-            <option v-for="id in sellerOptions" :key="id" :value="id">商家 #{{ id }}</option>
+            <option v-for="opt in sellerOptions" :key="opt.id" :value="opt.id">{{ opt.label }}</option>
           </select>
         </label>
       </div>
@@ -126,7 +143,7 @@ onMounted(async () => {
       <p v-else-if="!offers.length" class="credit-empty">这家店铺暂未上架活动额度包，可继续按量使用。</p>
       <div v-else class="credit-grid">
         <article v-for="offer in offers" :key="offer.id" class="credit-offer">
-          <div class="credit-offer-top"><span class="xm-tag pack">店铺专享</span><span>商家 #{{ offer.seller_id }}</span></div>
+          <div class="credit-offer-top"><span class="xm-tag pack">店铺专享</span><span>{{ sellerLabel(offer.seller_id) }}</span></div>
           <h3>{{ offer.title }}</h3>
           <p v-if="offer.description" class="credit-description">{{ offer.description }}</p>
           <div class="credit-price"><strong>{{ money(offer.price_cny) }}</strong><span>购买 <b>{{ money(offer.face_value_cny) }}</b> 额度</span></div>
@@ -144,7 +161,7 @@ onMounted(async () => {
       <div v-else class="credit-owned-list">
         <article v-for="pack in packs" :key="pack.id" class="credit-owned">
           <div class="credit-owned-main">
-            <div class="credit-offer-top"><span>商家 #{{ pack.seller_id }} · 包 #{{ pack.id }}</span><span class="credit-status" :class="{ 'is-active': pack.status === 'active' }">{{ statusText[pack.status] || pack.status }}</span></div>
+            <div class="credit-offer-top"><span>{{ sellerLabel(pack.seller_id) }}</span><span class="credit-status" :class="{ 'is-active': pack.status === 'active' }">{{ statusText[pack.status] || pack.status }}</span></div>
             <h3>{{ pack.title }}</h3>
             <div class="credit-remaining"><strong>{{ money(pack.remaining_cny) }}</strong><span> / {{ money(pack.face_value_cny) }} 剩余</span></div>
             <div class="credit-progress" role="progressbar" :aria-valuenow="Math.round(usedPercent(pack))" aria-valuemin="0" aria-valuemax="100" :aria-label="`${pack.title} 已用额度`"><span :style="{ width: `${usedPercent(pack)}%` }" /></div>
@@ -164,7 +181,7 @@ onMounted(async () => {
       <template v-if="selectedOffer">
         <h3>{{ selectedOffer.title }}</h3>
         <p>从平台余额支付 <strong>{{ money(selectedOffer.price_cny) }}</strong>，获得 <strong>{{ money(selectedOffer.face_value_cny) }}</strong> 店铺额度。</p>
-        <p>仅限商家 #{{ selectedOffer.seller_id }}：{{ scope(selectedOffer.allowed_platforms, selectedOffer.allowed_models) }}。</p>
+        <p>仅限「{{ sellerLabel(selectedOffer.seller_id) }}」：{{ scope(selectedOffer.allowed_platforms, selectedOffer.allowed_models) }}。</p>
         <p class="hint">符合范围的调用优先扣此包，额度用完后自动扣平台余额。店铺额度不能转到其他店铺；购买后不可退款。</p>
       </template>
       <template #footer><button class="btn-secondary" :disabled="busy" @click="purchaseOpen = false">取消</button><button class="btn-primary" :disabled="busy" @click="purchase">{{ busy ? '正在购买…' : '确认支付' }}</button></template>

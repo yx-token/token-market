@@ -81,7 +81,7 @@ describe('onboarding proxy selection', () => {
     await next.trigger('click')
     await flushPromises()
     expect(seller.createUpstream).toHaveBeenCalledWith('anthropic', 'oauth', 2)
-    expect(wrapper.text()).toContain('上游 #10')
+    expect(wrapper.text()).toContain('上游 10')
     wrapper.unmount()
   })
 

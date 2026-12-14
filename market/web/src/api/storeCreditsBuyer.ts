@@ -35,7 +35,8 @@ export interface CreditPack {
 
 export interface CreditMerchant {
   seller_id: number
-  listings: { title?: string; platform: string }[]
+  seller_account?: string
+  listings: { title?: string; platform: string; seller_account?: string }[]
 }
 
 export const storeCreditsBuyer = {

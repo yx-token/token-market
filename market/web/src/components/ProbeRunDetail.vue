@@ -168,7 +168,7 @@ function passText(p: boolean | null | undefined) {
         <StatusBadge kind="runTrigger" :value="run.trigger" />
         <StatusBadge kind="probeRunStatus" :value="run.status" />
         <span class="text-slate-600"
-          >检测 <span class="num">#{{ run.id }}</span> · 上游 <span class="num">#{{ run.upstream_id }}</span> · 测试模型 {{ run.models?.length ? run.models.join(' / ') : run.model }}</span
+          >检测 <span class="num">{{ run.id }}</span> · 上游 <span class="num">{{ run.upstream_id }}</span> · 测试模型 {{ run.models?.length ? run.models.join(' / ') : run.model }}</span
         >
         <span class="text-xs text-slate-500">{{ dateTime(run.queued_at) }}</span>
       </div>
@@ -191,7 +191,7 @@ function passText(p: boolean | null | undefined) {
             通过 <span class="num">{{ run.passed }}</span> / 已答 <span class="num">{{ run.items }}</span> / 共
             <span class="num">{{ run.planned ?? '—' }}</span> 题
             <template v-if="detail.reference"
-              >；基线 <span class="num">#{{ detail.reference.upstream_id }}</span> 通过
+              >；基线 <span class="num">{{ detail.reference.upstream_id }}</span> 通过
               <span class="num">{{ detail.reference.passed }} / {{ detail.reference.items }}</span></template
             >
           </dd>
@@ -348,7 +348,7 @@ function passText(p: boolean | null | undefined) {
                   >
                     <span aria-hidden="true" class="mt-0.5 inline-block text-[9px] text-slate-400 transition-transform" :class="expanded.has(e.key) ? 'rotate-90' : ''">▶</span>
                     <span class="min-w-0">
-                      <span class="font-medium">#{{ e.group.first.item_id ?? '—' }}</span>
+                      <span class="font-medium">{{ e.group.first.item_id ?? '—' }}</span>
                       <span class="ml-1 text-slate-500">{{ e.group.first.category }}</span>
                       <span class="block text-slate-500">
                         {{ e.group.rows.length }} 条记录：{{ e.group.instances }} 个实例<template v-if="e.group.steps > 1"> × {{ e.group.steps }} 步</template
@@ -387,7 +387,7 @@ function passText(p: boolean | null | undefined) {
               >
                 <td class="p-2" :class="e.groupKey ? 'pl-7' : ''">
                   <template v-if="!e.groupKey">
-                    <div class="font-medium">#{{ e.row.item_id ?? '—' }} <span class="font-normal text-slate-500">{{ e.row.category }}</span></div>
+                    <div class="font-medium">{{ e.row.item_id ?? '—' }} <span class="font-normal text-slate-500">{{ e.row.category }}</span></div>
                     <div class="text-slate-500">{{ instanceLabel(e.row) }}<template v-if="e.row.check_key"> · {{ e.row.check_key }}</template></div>
                     <div v-if="e.row.generator_version" class="text-slate-500">{{ e.row.generator_version }}</div>
                   </template>

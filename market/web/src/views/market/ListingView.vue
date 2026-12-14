@@ -417,7 +417,7 @@ async function cancelPay() {
             <template v-if="payOrder && isPack">
               <div class="pay-pending">
                 <div class="pay-label">待支付 · {{ payOrder.channel }}</div>
-                <p class="hint">订单 #{{ payOrder.id }} · {{ payOrder.status }}</p>
+                <p class="hint">订单 {{ payOrder.id }} · {{ payOrder.status }}</p>
                 <div v-if="payOrder.payment?.kind === 'qrcode' && payOrder.payment.qr_code" class="qr">
                   <QrCode :value="payOrder.payment.qr_code" />
                 </div>

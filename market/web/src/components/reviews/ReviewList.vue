@@ -29,7 +29,7 @@ function tagText(tags?: string[] | null) {
       <div v-if="tagText(r.tags).length" class="rev-tags">
         <span v-for="t in tagText(r.tags)" :key="t" class="rev-tag">{{ t }}</span>
       </div>
-      <p v-if="r.listing_id" class="rev-meta">关联挂单 #{{ r.listing_id }}</p>
+      <p v-if="r.listing_id" class="rev-meta">关联挂单</p>
       <div v-if="r.follow_up" class="rev-follow">
         <div class="rev-follow__label">追评 · {{ dateTime(r.follow_up.created_at) }}</div>
         <p class="rev-body">{{ r.follow_up.content || '（无文字）' }}</p>

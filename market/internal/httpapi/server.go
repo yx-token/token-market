@@ -105,6 +105,7 @@ func (s *Server) adminRoutes() []route {
 		{"DELETE /api/admin/promo-channels/{id}", s.deletePromoChannel},
 		{"GET /api/admin/promo-channels/{id}/daily", s.promoChannelDaily},
 		{"GET /api/admin/promo-channels/{id}/users", s.promoChannelUsers},
+		{"GET /api/admin/helper-installs", s.adminHelperInstalls},
 		{"GET /api/admin/reward-tasks/config", s.rewardConfig},
 		{"PUT /api/admin/reward-tasks/config", s.saveRewardConfig},
 		{"POST /api/admin/reward-tasks/ping", s.rewardPing},
@@ -302,6 +303,7 @@ func (s *Server) buildHandler(opts handlerOpts) http.Handler {
 		{"GET /api/market/sellers/{id}/reviews", s.marketSellerReviews},
 		{"GET /api/one-click/helper", s.oneClickHelperManifest},
 		{"GET /api/one-click/helper/download/{os}", s.downloadOneClickHelper},
+		{"POST /api/one-click/helper/events", s.recordHelperEvent},
 		{"GET /api/one-click/helper/status", s.statusOneClickHelper},
 		{"GET /api/one-click/helper/wallet", s.helperWallet},
 		{"GET /api/one-click/helper/vendors", s.helperVendors},
@@ -532,14 +534,14 @@ func (s *Server) buildHandler(opts handlerOpts) http.Handler {
 	if s.WebDir != "" {
 		if opts.EmbedInHost {
 			// 宿主已有 /admin SPA；此处只挂 C 端常见前缀，避免吞掉管理端。
-			for _, p := range []string{"/buyer", "/seller", "/login", "/register", "/shop", "/open-admin", "/plaza", "/docs"} {
+			for _, p := range []string{"/buyer", "/seller", "/login", "/register", "/shop", "/open-admin", "/plaza", "/docs", "/helper", "/get-started", "/helper-auth"} {
 				mux.Handle(p, spaHandler(s.WebDir))
 				mux.Handle(p+"/", spaHandler(s.WebDir))
 			}
 			mux.Handle("/assets/", spaHandler(s.WebDir))
-			mux.Handle("/", spaHandler(s.WebDir))
+			mux.Handle("/", spaWithHelperHost(s.WebDir))
 		} else {
-			mux.Handle("/", spaHandler(s.WebDir))
+			mux.Handle("/", spaWithHelperHost(s.WebDir))
 		}
 	}
 	return httpx.Recover(httpx.RealIP(clientip.New(s.TrustedProxies), httpx.AccessLog(s.Log, mux)))

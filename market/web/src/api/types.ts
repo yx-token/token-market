@@ -66,6 +66,8 @@ export interface MarketItem {
   last_checked_at?: string | null
   seller_avg_rating?: number
   seller_rating_count?: number
+  /** 卖家登录账号（邮箱） */
+  seller_account?: string
 }
 
 export interface SellerRatingStats {

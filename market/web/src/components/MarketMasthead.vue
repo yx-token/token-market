@@ -30,6 +30,14 @@ function openOneClick() {
   oneClickOpen.value = true
 }
 
+function goHelperProduct() {
+  if (route.path === '/helper') {
+    openOneClick()
+    return
+  }
+  void router.push('/helper')
+}
+
 watch(
   () => route.query.q,
   (v) => {
@@ -48,6 +56,7 @@ type NavItem = { id: string; label: string; to: string; auth?: boolean }
 
 const navItems: NavItem[] = [
   { id: 'market', label: '市场', to: '/' },
+  { id: 'helper', label: '闲猫助手', to: '/helper' },
   { id: 'publish', label: '发布', to: '/seller/publish', auth: true },
   { id: 'orders', label: '使用', to: '/buyer/keys', auth: true },
   { id: 'docs', label: 'API 文档', to: '/docs' },
@@ -57,6 +66,7 @@ const navItems: NavItem[] = [
 
 function navOn(item: NavItem) {
   if (item.id === 'market') return route.path === '/' || route.path.startsWith('/market')
+  if (item.id === 'helper') return route.path === '/helper' || route.path === '/get-started'
   if (item.id === 'publish') return route.path.startsWith('/seller/publish')
   if (item.id === 'orders') return route.path.startsWith('/buyer/keys') || route.path.startsWith('/buyer/client-import')
   if (item.id === 'docs') return route.path === '/docs'
@@ -160,16 +170,16 @@ function goWallet() {
         <button
           type="button"
           class="mh-one-click"
-          aria-label="一键使用"
-          title="打开闲猫助手，在助手里选客户端并自动配置"
-          @click="openOneClick"
+          aria-label="获取闲猫助手"
+          title="下载并安装闲猫助手桌面应用"
+          @click="goHelperProduct"
         >
           <span class="mh-one-click-ico" aria-hidden="true">
             <svg width="14" height="14" viewBox="0 0 16 16" fill="none">
               <path d="M9.2 1.5 3.8 9.1h3.5L6.8 14.5l5.4-7.6H8.7L9.2 1.5Z" fill="currentColor" />
             </svg>
           </span>
-          <span class="mh-one-click-label">一键使用</span>
+          <span class="mh-one-click-label">获取助手</span>
           <span class="mh-one-click-arrow" aria-hidden="true">→</span>
         </button>
 

@@ -48,6 +48,15 @@ function poolLabel(p: PoolItem) {
   const base = p.name.replace(/^tm-pool-/, '') || p.name
   return p.platform === 'composite' ? `${base} · 平台保障池` : `${base} · 平台保障`
 }
+
+/** C 端不展示商家用户编号，优先账号（邮箱）与挂单标题。 */
+function listingLabel(l: MarketItem) {
+  const seller = String(l.seller_account || '').trim() || '卖家'
+  const title = String(l.title || '').trim()
+  const plat = label('platform', l.platform).text
+  const head = title || `${plat}挂单`
+  return `${seller} · ${head} · ${multiplier(l.price)} · ${detectionText(l.detection_status)}${isTested(l.detection_status) && l.grade ? ` · ${l.grade} 级` : ''}`
+}
 function move(i: number, d: number) {
   const j = i + d
   if (j < 0 || j >= hops.value.length) return
@@ -82,9 +91,9 @@ defineExpose({ error })
         <span class="w-12 shrink-0 font-mono text-[11px] text-ink-500">第 {{ String(i + 1).padStart(2, '0') }} 跳</span>
         <select v-if="!h.pool" class="input" :value="h.listingId ?? ''" :aria-label="`第 ${i + 1} 跳挂单`" @change="setListing(i, ($event.target as HTMLSelectElement).value)">
           <option value="" disabled>选择卖家挂单</option>
-          <option v-if="h.listingId && !listings.some((l) => l.listing_id === h.listingId)" :value="h.listingId" disabled>挂单 #{{ h.listingId }} · 已移出清单或暂不可用</option>
+          <option v-if="h.listingId && !listings.some((l) => l.listing_id === h.listingId)" :value="h.listingId" disabled>所选挂单 · 已移出清单或暂不可用</option>
           <option v-for="l in listingOptions(h.listingId)" :key="l.listing_id" :value="l.listing_id">
-            商家 #{{ l.seller_id }} / 挂单 #{{ l.listing_id }} · {{ label('platform', l.platform).text }} · {{ multiplier(l.price) }} · {{ detectionText(l.detection_status) }}{{ isTested(l.detection_status) && l.grade ? ` · ${l.grade} 级` : '' }}
+            {{ listingLabel(l) }}
           </option>
         </select>
         <select v-else class="input" :value="h.pool" :aria-label="`第 ${i + 1} 跳默认分组`" @change="setPool(i, ($event.target as HTMLSelectElement).value)">

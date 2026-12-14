@@ -31,7 +31,7 @@ onMounted(() => {
 })
 
 function sellerLabel(e: ReviewEligible) {
-  return e.seller_email?.trim() || `商家 ${e.seller_id}`
+  return e.seller_email?.trim() || '卖家'
 }
 
 async function submitNew(payload: { rating: number; content: string; tags: string[] }) {
@@ -112,7 +112,7 @@ function startWrite(e: ReviewEligible) {
             <p class="text-xs text-slate-500">
               <template v-if="e.can_review">尚未评价</template>
               <template v-else>可追评 · 原评分 {{ e.existing_rating ?? '—' }} 星</template>
-              <template v-if="e.listing_id"> · 挂单 #{{ e.listing_id }}</template>
+              <template v-if="e.listing_id"> · 来自曾购买的挂单</template>
             </p>
           </div>
           <button type="button" class="xm-btn xm-btn-primary xm-btn-sm" @click="startWrite(e)">

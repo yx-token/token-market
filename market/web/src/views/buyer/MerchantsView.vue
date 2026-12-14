@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { merchants, type BuyerMerchant } from '@/api/merchants'
+import type { MarketItem } from '@/api/types'
 import { useToast } from '@/stores/toast'
 import { dateTime, multiplier } from '@/utils/format'
 import { label } from '@/utils/labels'
@@ -12,6 +13,20 @@ const items = ref<BuyerMerchant[]>([])
 const loading = ref(false)
 const failed = ref(false)
 const removing = ref<number | null>(null)
+
+function merchantLabel(m: BuyerMerchant) {
+  const fromSelf = String(m.seller_account || '').trim()
+  if (fromSelf) return fromSelf
+  for (const l of m.listings ?? []) {
+    const email = String(l.seller_account || '').trim()
+    if (email) return email
+  }
+  return '卖家'
+}
+
+function listingTitle(l: MarketItem) {
+  return String(l.title || '').trim() || label('platform', l.platform).text
+}
 
 async function load() {
   loading.value = true
@@ -28,7 +43,7 @@ async function load() {
 
 async function remove(item: BuyerMerchant) {
   if (removing.value !== null) return
-  if (!confirm(`从清单移除商家 #${item.seller_id}？现有 Key 将不再调用该商家的挂单，其他挂单与平台兜底继续按原顺序调用。`)) return
+  if (!confirm(`从清单移除「${merchantLabel(item)}」？现有 Key 将不再调用该商家的挂单，其他挂单与平台兜底继续按原顺序调用。`)) return
   removing.value = item.seller_id
   try {
     await merchants.remove(item.seller_id)
@@ -66,7 +81,7 @@ onMounted(load)
       <section v-for="merchant in items" :key="merchant.seller_id" class="xm-key-card">
         <div class="flex flex-wrap items-start justify-between gap-3 border-b border-black/10 pb-4">
           <div>
-            <h2 class="text-lg font-bold">商家 #{{ merchant.seller_id }}</h2>
+            <h2 class="text-lg font-bold">{{ merchantLabel(merchant) }}</h2>
             <p class="mt-1 text-xs text-slate-500">加入于 {{ dateTime(merchant.added_at) }} · {{ merchant.listings?.length ?? 0 }} 个可用挂单</p>
           </div>
           <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm xm-btn-danger" :disabled="removing !== null" @click="remove(merchant)">
@@ -77,8 +92,8 @@ onMounted(load)
         <ul v-else class="divide-y divide-black/10">
           <li v-for="listing in merchant.listings" :key="listing.listing_id" class="flex flex-wrap items-start justify-between gap-4 py-4">
             <div class="min-w-0 flex-1">
-              <h3 class="font-semibold"><RouterLink :to="`/market/listings/${listing.listing_id}`" class="underline underline-offset-4">{{ listing.title || `挂单 #${listing.listing_id}` }}</RouterLink></h3>
-              <p class="my-2 text-sm text-slate-600">#{{ listing.listing_id }} · {{ label('platform', listing.platform).text }} · {{ multiplier(listing.price) }} 官方价</p>
+              <h3 class="font-semibold"><RouterLink :to="`/market/listings/${listing.listing_id}`" class="underline underline-offset-4">{{ listingTitle(listing) }}</RouterLink></h3>
+              <p class="my-2 text-sm text-slate-600">{{ label('platform', listing.platform).text }} · {{ multiplier(listing.price) }} 官方价</p>
               <MarketDetectionSummary :status="listing.detection_status" :models="listing.models" :checks="listing.model_checks" :last-checked-at="listing.last_checked_at" />
             </div>
             <RouterLink :to="{ path: '/buyer/keys', query: { listing: listing.listing_id } }" class="xm-btn xm-btn-primary xm-btn-sm">用于 API Key</RouterLink>

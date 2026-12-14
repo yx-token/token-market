@@ -193,9 +193,9 @@ async function runAutoBootstrap(opts?: { forceDownload?: boolean }) {
   statusLine.value = '检测助手…'
 
   if (!auth.loggedIn) {
+    // 只在弹窗内提示「去登录」，避免再叠一层登录窗盖住落地页
     phase.value = 'need-login'
     statusLine.value = '请先登录'
-    loginModal.show({ redirect: route.fullPath })
     running = false
     return
   }

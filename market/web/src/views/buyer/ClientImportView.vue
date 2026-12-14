@@ -347,6 +347,18 @@ function platformText(k: BuyerKey) {
   return k.platform ? label('platform', k.platform).text : '未识别平台'
 }
 
+/** 列表展示：清洗历史「商家 #id · 挂单 #id」，避免下拉里再出现编号。 */
+function keyLabel(k: BuyerKey) {
+  const name = String(k.name || '')
+    .replace(/商家\s*#\d+/g, '卖家')
+    .replace(/挂单\s*#\d+/g, '挂单')
+    .replace(/\s*[·/]\s*挂单(?=\s*[·/]|$)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*[·/]\s*$/g, '')
+    .trim()
+  return name || '未命名 Key'
+}
+
 onMounted(async () => {
   await cfg.ensure()
   baseInput.value = typeof route.query.api_base === 'string' ? route.query.api_base : cfg.config.edge_url || window.location.origin
@@ -398,13 +410,13 @@ onMounted(async () => {
         <label class="xm-field-label" for="ci-key">API Key</label>
         <select id="ci-key" v-model="selectedKeyId" class="xm-input">
           <option v-for="k in keys" :key="k.id" :value="k.id">
-            {{ k.name || `API Key #${k.id}` }} · {{ platformText(k) }}{{ k.recoverable === false ? ' · 无法导入' : '' }}
+            {{ keyLabel(k) }} · {{ platformText(k) }}{{ k.recoverable === false ? ' · 无法导入' : '' }}
           </option>
         </select>
         <div v-if="selectedKey" class="ci-keycard">
           <div>
             <span>当前选择</span>
-            <strong>{{ selectedKey.name || `API Key #${selectedKey.id}` }}</strong>
+            <strong>{{ keyLabel(selectedKey) }}</strong>
           </div>
           <code>{{ maskedKey }}</code>
           <small>{{ platformText(selectedKey) }} · {{ (selectedKey.hops ?? []).length }} 跳路线</small>
@@ -561,7 +573,7 @@ onMounted(async () => {
               <span class="ci-target__ico">{{ target.icon }}</span>
               <div>
                 <strong>{{ target.name }}</strong>
-                <small>{{ selectedKey ? `${selectedKey.name || 'API Key'} · ${maskedKey}` : '未选择 API Key' }}</small>
+                <small>{{ selectedKey ? `${keyLabel(selectedKey)} · ${maskedKey}` : '未选择 API Key' }}</small>
               </div>
             </div>
             <span class="ci-status" :class="{ 'is-blocked': !canImport }">{{ canImport ? '可以导入' : revealing ? '读取中' : '不可导入' }}</span>

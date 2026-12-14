@@ -37,7 +37,10 @@ function button(wrapper: ReturnType<typeof mount>, text: string) {
 describe('买家店铺活动包', () => {
   beforeEach(() => {
     vi.resetAllMocks()
-    vi.mocked(storeCreditsBuyer.merchants).mockResolvedValue([{ seller_id: 7, listings: [] }, { seller_id: 8, listings: [] }])
+    vi.mocked(storeCreditsBuyer.merchants).mockResolvedValue([
+      { seller_id: 7, seller_account: 'shop-a@example.test', listings: [] },
+      { seller_id: 8, seller_account: 'shop-b@example.test', listings: [] },
+    ])
     vi.mocked(storeCreditsBuyer.offers).mockResolvedValue([offer])
     vi.mocked(storeCreditsBuyer.packs).mockResolvedValue([pack])
   })
@@ -93,7 +96,10 @@ describe('买家店铺活动包', () => {
     const { wrapper } = await open('/buyer/store-credits')
     expect(storeCreditsBuyer.offers).not.toHaveBeenCalled()
     expect(wrapper.text()).toContain('先选择一家店铺')
-    expect(wrapper.text()).toContain('包 #22')
+    expect(wrapper.text()).toContain('shop-a@example.test')
+    expect(wrapper.text()).toContain('周末店铺活动')
+    expect(wrapper.text()).not.toContain('包 #22')
+    expect(wrapper.text()).not.toContain('商家 #7')
     wrapper.unmount()
   })
 })

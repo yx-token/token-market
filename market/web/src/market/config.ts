@@ -233,6 +233,8 @@ export type FeedSku = {
   lastCheckedAt?: string | null
   sellerAvgRating?: number
   sellerRatingCount?: number
+  /** 卖家账号（邮箱） */
+  sellerAccount?: string
 }
 
 /** 合并服务端运营配置与本地默认（服务端缺字段时保留默认） */

@@ -572,6 +572,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '推广渠道', titleKey: 'nav.marketPromoChannels' }
       },
       {
+        path: 'helper-installs',
+        name: 'MarketAdminHelperInstalls',
+        component: () => import('@/market-admin/HelperInstallsView.vue'),
+        meta: { title: '助手安装', titleKey: 'nav.marketHelperInstalls' }
+      },
+      {
         path: 'reward-tasks',
         name: 'MarketAdminRewardTasks',
         component: () => import('@/market-admin/RewardTasksView.vue'),

@@ -79,8 +79,19 @@ const stockLine = computed(() => {
 
 const sellerLabel = computed(() => {
   if (props.sku.pool) return '平台保障池'
-  if (props.sku.sellerId) return `卖家 #${props.sku.sellerId}`
+  const account = String(props.sku.sellerAccount || '').trim()
+  if (account) return account
+  // 接口未带账号时不回退成用户编号
+  if (props.sku.sellerId) return '卖家'
   return props.sku.plat
+})
+
+const sellerAvatar = computed(() => {
+  const label = sellerLabel.value
+  if (!label) return '卖'
+  // 邮箱取本地部分首字符；中文名取首字
+  const local = label.includes('@') ? label.slice(0, label.indexOf('@')) : label
+  return (local.trim()[0] || '卖').toUpperCase()
 })
 
 const sellerScore = computed(() => {
@@ -149,8 +160,8 @@ function onBuy(e: Event) {
 
     <div class="sku-card-foot">
       <div class="sku-seller">
-        <span class="sku-seller-av" aria-hidden="true">{{ sellerLabel.slice(0, 1) }}</span>
-        <span class="sku-seller-name">{{ sellerLabel }}</span>
+        <span class="sku-seller-av" aria-hidden="true">{{ sellerAvatar }}</span>
+        <span class="sku-seller-name" :title="sellerLabel">{{ sellerLabel }}</span>
         <span v-if="sellerScore" class="sku-seller-score">★ {{ sellerScore }}</span>
         <span class="sku-seller-deals">{{ dealCount }}</span>
       </div>

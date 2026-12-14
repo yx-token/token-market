@@ -88,7 +88,7 @@ const allTokens = (x?: { input_tokens: number; output_tokens: number; cache_crea
       title="用量"
       description="已完成的调用。买家付款和你的待结算会一起记上；可提现还要过冻结期。不含买家身份和请求内容。"
       :back-to="upstreamID ? `/seller/upstreams/${upstreamID}?from=usage` : undefined"
-      :back-label="upstreamID ? `上游 ${nameOf.get(upstreamID) ?? `#${upstreamID}`}` : undefined"
+      :back-label="upstreamID ? `上游 ${nameOf.get(upstreamID) ?? String(upstreamID)}` : undefined"
     >
       <select v-model.number="upstreamID" class="input w-48" aria-label="上游">
         <option :value="0">全部上游</option>
@@ -172,7 +172,7 @@ const allTokens = (x?: { input_tokens: number; output_tokens: number; cache_crea
           :loading="usage.loading.value"
           row-key="upstream_id"
         >
-          <template #cell-upstream_id="{ row }">{{ nameOf.get(row.upstream_id) ?? `#${row.upstream_id}` }} {{ label('platform', row.platform).text }}</template>
+          <template #cell-upstream_id="{ row }">{{ nameOf.get(row.upstream_id) ?? row.upstream_id }} {{ label('platform', row.platform).text }}</template>
           <template #cell-tokens="{ row }">{{ tokens(allTokens(row)) }}</template>
           <template #cell-payout="{ row }">{{ money(row.payout) }}</template>
           <template #cell-actions="{ row }">
@@ -213,7 +213,7 @@ const allTokens = (x?: { input_tokens: number; output_tokens: number; cache_crea
       >
         <template #cell-created_at="{ row }">{{ dateTime(row.created_at) }}</template>
         <template #cell-upstream_id="{ row }">
-          <RouterLink :to="`/seller/upstreams/${row.upstream_id}?from=usage`" class="font-bold underline underline-offset-2">{{ nameOf.get(row.upstream_id) ?? `#${row.upstream_id}` }} →</RouterLink>
+          <RouterLink :to="`/seller/upstreams/${row.upstream_id}?from=usage`" class="font-bold underline underline-offset-2">{{ nameOf.get(row.upstream_id) ?? row.upstream_id }} →</RouterLink>
         </template>
         <template #cell-channel="{ row }">
           <StatusBadge kind="channel" :value="row.channel" />

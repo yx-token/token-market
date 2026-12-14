@@ -16,6 +16,8 @@ const props = defineProps<{
   baseUrl: string
   platform?: string | null
   keyName?: string
+  /** 挂单白名单或价目表模型；curl 示例优先用这些，保证可直接调用 */
+  models?: string[]
 }>()
 
 const emit = defineEmits<{ 'update:open': [boolean] }>()
@@ -23,6 +25,9 @@ const emit = defineEmits<{ 'update:open': [boolean] }>()
 const toast = useToast()
 type Client = 'claude' | 'codex' | 'gemini' | 'curl'
 type Shell = 'unix' | 'powershell' | 'cmd'
+
+/** 走 OpenAI 兼容协议的平台：默认打开 Codex 页签，curl 也走 chat/completions */
+const OPENAI_COMPAT = new Set(['openai', 'kimi', 'zhipu', 'minimax', 'grok', 'opencode_go'])
 
 const client = ref<Client>('claude')
 const shell = ref<Shell>('unix')
@@ -46,7 +51,7 @@ watch(
   () => [props.open, plat.value] as const,
   ([open]) => {
     if (!open) return
-    if (plat.value === 'openai') client.value = 'codex'
+    if (OPENAI_COMPAT.has(plat.value)) client.value = 'codex'
     else if (plat.value === 'gemini') client.value = 'gemini'
     else client.value = 'claude'
     shell.value = 'unix'
@@ -120,7 +125,7 @@ export GEMINI_MODEL="gemini-2.0-flash"`
 })
 
 const curlSample = computed(() =>
-  sampleRequest(plat.value === 'openai' ? 'openai' : plat.value === 'gemini' ? 'gemini' : 'anthropic', rootBase.value, props.apiKey),
+  sampleRequest(plat.value || 'anthropic', rootBase.value, props.apiKey, props.models ?? []),
 )
 
 const lead = computed(() => {

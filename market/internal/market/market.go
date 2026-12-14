@@ -3,6 +3,7 @@ package market
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -41,6 +42,8 @@ type Item struct {
 	// 商家评价摘要（无评价时 RatingCount=0，前端不展示假星）
 	SellerAvgRating   float64 `json:"seller_avg_rating"`
 	SellerRatingCount int     `json:"seller_rating_count"`
+	// C 端卡片展示用：卖家登录邮箱（本站账号即邮箱，暂无独立昵称）
+	SellerAccount string `json:"seller_account,omitempty"`
 }
 
 type Filter struct {
@@ -200,6 +203,29 @@ func (s *Service) list(ctx context.Context, f Filter, limit, offset int, withMet
 			if v, ok := m[items[i].SellerID]; ok {
 				items[i].SellerAvgRating = v.avg
 				items[i].SellerRatingCount = v.n
+			}
+		}
+		accRows, err := s.DB.Query(ctx, `SELECT id, email FROM users WHERE id = ANY($1)`, sellerIDs)
+		if err != nil {
+			return nil, err
+		}
+		accounts := map[int64]string{}
+		for accRows.Next() {
+			var sid int64
+			var email string
+			if err := accRows.Scan(&sid, &email); err != nil {
+				accRows.Close()
+				return nil, err
+			}
+			accounts[sid] = strings.TrimSpace(email)
+		}
+		accRows.Close()
+		if err := accRows.Err(); err != nil {
+			return nil, err
+		}
+		for i := range items {
+			if email := accounts[items[i].SellerID]; email != "" {
+				items[i].SellerAccount = email
 			}
 		}
 	}

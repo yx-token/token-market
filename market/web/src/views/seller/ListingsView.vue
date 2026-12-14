@@ -140,7 +140,7 @@ async function saveMeta() {
 }
 
 async function closeListing(row: Listing) {
-  if (!confirm(`下架商品 #${row.id}？下架后买家将看不到，可再发布闲置TOKEN。`)) return
+  if (!confirm(`下架商品 ${row.id}？下架后买家将看不到，可再发布闲置TOKEN。`)) return
   await act(() => seller.close(row.id), '已下架')
 }
 </script>
@@ -189,11 +189,11 @@ async function closeListing(row: Listing) {
         :empty="listings.data.value.length ? '这个筛选下没有商品' : '还没有商品，去发布闲置TOKEN'"
       >
         <template #cell-id="{ row }">
-          <span class="font-bold">#{{ row.id }}</span>
+          <span class="font-bold">{{ row.id }}</span>
           <span v-if="row.title" class="ml-2 text-[#666]">{{ row.title }}</span>
         </template>
         <template #cell-upstream_id="{ row }">
-          <RouterLink :to="`/seller/upstreams/${row.upstream_id}?from=listings`" class="font-bold underline underline-offset-2">#{{ row.upstream_id }} →</RouterLink>
+          <RouterLink :to="`/seller/upstreams/${row.upstream_id}?from=listings`" class="font-bold underline underline-offset-2">上游 {{ row.upstream_id }} →</RouterLink>
         </template>
         <template #cell-mode="{ row }">
           <span class="xm-tag" :class="row.mode === 'pack' ? 'pack' : ''">
@@ -249,7 +249,7 @@ async function closeListing(row: Listing) {
       </DataTable>
     </div>
 
-    <ModalDialog v-model:open="priceOpen" :title="`改价 · 商品 #${priceTarget?.id ?? ''}`">
+    <ModalDialog v-model:open="priceOpen" :title="`改价 · 商品 ${priceTarget?.id ?? ''}`">
       <div>
         <label class="label" for="listing-price">你的倍率</label>
         <input id="listing-price" v-model="newPrice" class="input" inputmode="decimal" />
@@ -261,7 +261,7 @@ async function closeListing(row: Listing) {
       </template>
     </ModalDialog>
 
-    <ModalDialog v-model:open="metaOpen" :title="`编辑 · 商品 #${metaTarget?.id ?? ''}`">
+    <ModalDialog v-model:open="metaOpen" :title="`编辑 · 商品 ${metaTarget?.id ?? ''}`">
       <div class="grid gap-3">
         <div>
           <label class="label" for="listing-title">展示标题</label>
@@ -288,7 +288,7 @@ async function closeListing(row: Listing) {
       </template>
     </ModalDialog>
 
-    <ModalDialog :open="history !== null" :title="`商品 #${historyFor} 价格历史`" @update:open="(v: boolean) => !v && (history = null)">
+    <ModalDialog :open="history !== null" :title="`商品 ${historyFor} 价格历史`" @update:open="(v: boolean) => !v && (history = null)">
       <DataTable
         :columns="[
           { key: 'effective_from', label: '生效时间' },

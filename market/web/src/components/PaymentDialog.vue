@@ -124,7 +124,7 @@ const remaining = computed(() => {
   const s = Math.max(0, Math.floor((new Date(exp).getTime() - now.value) / 1000))
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`
 })
-const title = computed(() => (current.value ? `充值订单 #${current.value.id}` : '充值'))
+const title = computed(() => (current.value ? `充值订单 ${current.value.id}` : '充值'))
 </script>
 
 <template>
@@ -181,7 +181,7 @@ const title = computed(() => (current.value ? `充值订单 #${current.value.id}
         <p v-if="remaining" class="text-xs text-slate-400">剩余支付时间 {{ remaining }}</p>
       </template>
       <p v-else class="callout callout-warn">
-        {{ current.payment?.instructions || '请按平台公布的收款方式付款并备注订单号，管理员确认到账后自动入账。' }}订单号 #{{ current.id }}。
+        {{ current.payment?.instructions || '请按平台公布的收款方式付款并备注订单号，管理员确认到账后自动入账。' }}订单号 {{ current.id }}。
       </p>
       <p v-if="current.pack_checkout_status === 'failed' || current.pack_checkout_status === 'cancelled'" class="callout callout-warn" role="status">
         额度包未能开通，已支付金额保留在平台余额，可继续使用，或在钱包的充值记录中申请退款。

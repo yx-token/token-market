@@ -42,6 +42,18 @@ describe('sampleRequest', () => {
     expect(sampleRequest('zhipu', base, key, models).code).toContain('"model":"glm-5.3"')
   })
 
+  it('gives an OpenAI-compatible example for Kimi with listing models', () => {
+    const s = sampleRequest('kimi', base, key, ['k3', 'k3-256k', 'kimi-for-coding'])
+    expect(s.code).toContain(`${base}/v1/chat/completions`)
+    expect(s.code).toContain(`Authorization: Bearer ${key}`)
+    expect(s.code).toContain('"model":"kimi-for-coding"')
+    expect(s.code).not.toContain('/v1/messages')
+  })
+
+  it('uses the first listing model when whitelist ids do not share the preset prefix', () => {
+    expect(sampleRequest('kimi', base, key, ['k3', 'k3-256k']).code).toContain('"model":"k3"')
+  })
+
   it('keeps the Anthropic example for the composite group', () => {
     expect(sampleRequest('composite', base, key).code).toContain('/v1/messages')
   })

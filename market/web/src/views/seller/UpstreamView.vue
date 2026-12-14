@@ -295,8 +295,8 @@ function runStatusText(status: string) {
 <template>
   <div v-if="u" class="seller-page">
     <PageHeader
-      :title="u.account_email ? upstreamName(u) : `上游 #${u.id}`"
-      :description="`${u.account_email ? `上游 #${u.id} · ` : ''}${label('platform', u.platform).text} · ${authTypeText(u.platform, u.auth_type)}`"
+      :title="u.account_email ? upstreamName(u) : `上游 ${u.id}`"
+      :description="`${label('platform', u.platform).text} · ${authTypeText(u.platform, u.auth_type)}`"
       :back-to="backNav.to"
       :back-label="backNav.label"
     >

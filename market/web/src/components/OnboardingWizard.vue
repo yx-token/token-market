@@ -277,7 +277,7 @@ async function startVerification() {
 
     <template v-else-if="step === 'authorize'">
       <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 border-b border-dashed border-ink-200 pb-3">
-        <span class="font-mono text-xs text-ink-500">上游 #{{ upstream?.id }}</span>
+        <span class="font-mono text-xs text-ink-500">上游 {{ upstream?.id }}</span>
         <span class="font-display text-[17px] font-bold">{{ label('platform', platform).text }}</span>
         <span class="text-sm text-ink-600">{{ authTypeText(platform, currentType) }}</span>
       </div>

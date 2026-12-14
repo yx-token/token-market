@@ -34,7 +34,7 @@ const reportOpen = ref(false)
 const checking = ref<{ id: number; quality: boolean } | null>(null)
 const form = reactive({ name: '', protocol: 'socks5', host: '', port: '', username: '', password: '', region: '' })
 const valid = computed(() => !!form.name.trim() && !!form.host.trim() && Number.isInteger(Number(form.port)) && Number(form.port) > 0 && Number(form.port) <= 65535)
-const modalTitle = computed(() => (editing.value ? `编辑代理 · #${editing.value.id}` : '添加代理 IP'))
+const modalTitle = computed(() => (editing.value ? `编辑代理 · ${editing.value.id}` : '添加代理 IP'))
 const columns = computed(() => [
   { key: 'name', label: '代理' },
   ...(!isSeller.value ? [{ key: 'owner', label: '来源' }] : []),
@@ -188,10 +188,10 @@ async function check(p: Proxy, quality: boolean) {
         <div class="proxy-identity">
           <div class="font-medium">{{ row.name }}</div>
           <div class="mt-1 break-all font-mono text-xs text-ink-600">{{ row.protocol }}://{{ row.host.includes(':') ? `[${row.host}]` : row.host }}:{{ row.port }}</div>
-          <div class="mt-1 text-[11px] text-ink-500">#{{ row.id }} · {{ dateTime(row.created_at) }}</div>
+          <div class="mt-1 text-[11px] text-ink-500">{{ row.id }} · {{ dateTime(row.created_at) }}</div>
         </div>
       </template>
-      <template #cell-owner="{ row }">{{ row.seller_id != null ? `卖家 #${row.seller_id}` : '平台' }}</template>
+      <template #cell-owner="{ row }">{{ row.seller_id != null ? `卖家 ${row.seller_id}` : '平台' }}</template>
       <template #cell-region="{ row }">
         <div>{{ row.region || '—' }}</div>
         <div class="font-mono text-xs text-ink-500">{{ row.quality_checked_at && (!row.connection_checked_at || row.quality_checked_at > row.connection_checked_at) ? row.quality_report?.exit_ip : row.connection_report?.ip_address }}</div>
@@ -209,8 +209,8 @@ async function check(p: Proxy, quality: boolean) {
         <div class="mt-1.5 text-xs">
           <div class="text-ink-500">{{ assignedUpstreamCount(row) ? `已绑定 ${assignedUpstreamCount(row)} 个账号` : '未绑定账号' }}</div>
           <div v-for="upstreamID in assignedUpstreamIDs(row)" :key="upstreamID">
-            <RouterLink v-if="isSeller" :to="`/seller/upstreams/${upstreamID}`" class="link">账号 #{{ upstreamID }}</RouterLink>
-            <span v-else class="text-ink-500">账号 #{{ upstreamID }}</span>
+            <RouterLink v-if="isSeller" :to="`/seller/upstreams/${upstreamID}`" class="link">账号 {{ upstreamID }}</RouterLink>
+            <span v-else class="text-ink-500">账号 {{ upstreamID }}</span>
           </div>
         </div>
         <div class="mt-1 text-[11px]" :class="row.sub2api_proxy_id ? 'text-ink-500' : 'text-amber-700'">{{ row.sub2api_proxy_id ? '连接已就绪' : '连接配置待重试' }}</div>

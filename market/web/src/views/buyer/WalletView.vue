@@ -79,7 +79,7 @@ function openOrder(o: RechargeOrder) {
         :loading="wallet.loading.value"
         row-key="id"
       >
-        <template #cell-id="{ row }">#{{ row.id }}</template>
+        <template #cell-id="{ row }">{{ row.id }}</template>
         <template #cell-channel="{ row }">{{ label('paymentChannel', row.channel).text }}</template>
         <template #cell-amount="{ row }">{{ money(row.amount) }}</template>
         <template #cell-status="{ row }"><StatusBadge kind="rechargeStatus" :value="row.status" /></template>

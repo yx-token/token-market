@@ -9,6 +9,15 @@ const os = require('os')
 const path = require('path')
 const { pathToFileURL } = require('url')
 const { applyClientConfig, openUrls } = require('./apply-config.cjs')
+const opLog = require('./op-log.cjs')
+
+function logOp(action, detail) {
+  try {
+    opLog.append(action, detail)
+  } catch {
+    /* ignore */
+  }
+}
 
 const PROTOCOL = 'xianmao'
 /** 网页用 localhost 探测/投递任务，比自定义协议可靠（浏览器里 xianmao:// 常被静默吞掉）。 */
@@ -293,10 +302,12 @@ function writeBoundAccount(info) {
   if (!next.account && !next.user_id) return null
   fs.mkdirSync(path.dirname(accountStorePath()), { recursive: true })
   fs.writeFileSync(accountStorePath(), JSON.stringify(next, null, 2) + '\n', 'utf8')
+  logOp('account.bind', { user_id: next.user_id, account: next.account, api: next.api })
   return { ...next, has_credentials: !!readBoundCredentials() }
 }
 
 function clearBoundAccount() {
+  const prev = readBoundAccount()
   try {
     fs.unlinkSync(accountStorePath())
   } catch {
@@ -307,6 +318,10 @@ function clearBoundAccount() {
   } catch {
     /* ignore */
   }
+  logOp('account.clear', {
+    user_id: Number(prev?.user_id) || 0,
+    account: String(prev?.account || '').trim(),
+  })
 }
 
 /** 网站登录态推到本机：只同步账号身份；换用户时清掉旧密钥。 */
@@ -412,6 +427,7 @@ function cancelOneClick(send) {
   // 断开卡住的 Promise 链，否则后面任务永远停在「已接到任务，准备处理」
   oneClickJobChain = Promise.resolve()
   pendingProgress = []
+  logOp('oneclick.cancel', {})
   send({
     step: 'error',
     status: 'error',
@@ -1229,15 +1245,26 @@ function isOpenHelperURL(raw) {
 async function handleDeepLink(raw) {
   createWindow()
   // 网页只唤起窗口：xianmao://open
-  if (isOpenHelperURL(raw) && !parseOneClickURL(raw)) return
+  if (isOpenHelperURL(raw) && !parseOneClickURL(raw)) {
+    logOp('deeplink.open', {})
+    return
+  }
   const parsed = parseOneClickURL(raw)
   if (!parsed) {
     // 未知深链不弹吓人错误，只打开窗口
+    logOp('deeplink.unknown', { raw: String(raw || '').slice(0, 120) })
     return
   }
+  logOp('deeplink.oneclick', {
+    client: parsed.client || parsed.client_id || '',
+    has_ticket: !!(parsed.ticket || parsed.t),
+  })
   try {
     await enqueueOneClick(parsed, sendToUI)
   } catch (err) {
+    logOp('deeplink.oneclick.error', {
+      message: err instanceof Error ? err.message : String(err),
+    })
     sendToUI({
       step: 'error',
       status: 'error',
@@ -1414,6 +1441,16 @@ if (!gotLock) {
   })
 
   app.whenReady().then(() => {
+    try {
+      opLog.setRoot(app.getPath('userData'))
+      opLog.prune(true)
+      logOp('app.ready', {
+        version: app.getVersion?.() || '',
+        platform: process.platform,
+      })
+    } catch {
+      /* ignore */
+    }
     migrateSiteToProduction()
     if (process.platform === 'darwin' && app.dock) {
       try {
@@ -1450,6 +1487,22 @@ if (!gotLock) {
 ipcMain.handle('one-click:cancel', () => {
   cancelOneClick(sendToUI)
   return { ok: true }
+})
+
+ipcMain.handle('one-click:op-log-stats', () => {
+  try {
+    return { ok: true, ...opLog.stats() }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+})
+
+ipcMain.handle('one-click:op-log-recent', (_e, limit) => {
+  try {
+    return { ok: true, items: opLog.recent(limit) }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), items: [] }
+  }
 })
 
 ipcMain.handle('one-click:ui-ready', () => {
@@ -1643,8 +1696,22 @@ ipcMain.handle('one-click:create-recharge', async (_evt, amount, channel) => {
       origin,
     },
   })
-  if (!r.ok) return r
+  if (!r.ok) {
+    logOp('recharge.create', {
+      ok: false,
+      amount: Number(amount) || 0,
+      channel: String(channel || ''),
+      error: r.error || '',
+    })
+    return r
+  }
   const order = await withQrDataURL(r.data?.order || r.data)
+  logOp('recharge.create', {
+    ok: true,
+    amount: Number(amount) || 0,
+    channel: String(channel || ''),
+    order_id: Number(order?.id) || Number(r.data?.order?.id) || 0,
+  })
   return { ok: true, order, payment: order?.payment || r.data?.payment || null }
 })
 
@@ -1669,15 +1736,20 @@ ipcMain.handle('one-click:open-recharge', async () => {
 ipcMain.handle('one-click:logout-account', () => {
   cancelBrowserLogin()
   clearBoundAccount()
+  logOp('account.logout', {})
   return { ok: true, logged_in: false }
 })
 
 ipcMain.handle('one-click:login-account', async () => {
   createWindow()
+  logOp('account.login.start', {})
   try {
-    return await startBrowserLogin(sendToUI)
+    const r = await startBrowserLogin(sendToUI)
+    logOp('account.login.done', { ok: !!(r && r.ok !== false), error: r?.error || '' })
+    return r
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err)
+    logOp('account.login.error', { message: msg })
     sendToUI({
       step: 'session',
       status: 'error',
@@ -1693,6 +1765,7 @@ ipcMain.handle('one-click:login-account', async () => {
 
 ipcMain.handle('one-click:cancel-login', () => {
   cancelBrowserLogin()
+  logOp('account.login.cancel', {})
   sendToUI({
     step: 'session',
     status: 'idle',
@@ -1758,9 +1831,11 @@ ipcMain.handle('one-click:preflight', async (_e, clientId) => {
 
 ipcMain.handle('one-click:setup-agent', async (_e, clientId, opts) => {
   if (!readBoundAccount()) {
+    logOp('agent.setup.blocked', { reason: 'not_logged_in', client: String(clientId || '') })
     return { ok: false, error: '请先登录闲猫（点右上角「浏览器登录」，或在网站点「一键使用」）' }
   }
   if (!readBoundCredentials({ allowMigrate: true })) {
+    logOp('agent.setup.blocked', { reason: 'no_credentials', client: String(clientId || '') })
     return {
       ok: false,
       error: '还没有连上闲猫。请回网站再点一次「一键使用」',
@@ -1776,10 +1851,12 @@ ipcMain.handle('one-click:setup-agent', async (_e, clientId, opts) => {
   if (!skipPreflight) {
     const pf = runPreflight(client)
     if (!pf.ok && !force) {
+      logOp('agent.setup.blocked', { reason: 'preflight', client, platform })
       return { ok: false, error: '本机资源不满足安装要求', preflight: pf, blocked: true }
     }
   }
   createWindow()
+  logOp('agent.setup.queue', { client, platform, force })
   void enqueueLocalSetup(client, sendToUI, { platform })
   return { ok: true, queued: true, client, platform }
 })
@@ -1874,6 +1951,7 @@ ipcMain.handle('one-click:open-app', async (_e, which) => {
   if (!readBoundAccount()) {
     return { ok: false, error: '请先登录闲猫（点右上角「浏览器登录」，或在网站点「一键使用」）' }
   }
+  logOp('agent.open_app', { which: String(which || '') })
   const { findInstalledApp, openInstalledApp } = require('./auto-install.cjs')
   const path = require('path')
   const win = process.platform === 'win32'
@@ -1970,8 +2048,14 @@ ipcMain.handle('one-click:uninstall-agent', async (_e, clientId) => {
   if (!isKnownAgent(client)) return { ok: false, error: '不支持的客户端' }
   try {
     const r = uninstallAgent(client)
+    logOp('agent.uninstall', { ok: true, client })
     return { ok: true, name: getAgent(client)?.name || client, ...r }
   } catch (err) {
+    logOp('agent.uninstall', {
+      ok: false,
+      client,
+      error: err instanceof Error ? err.message : '卸载失败',
+    })
     return { ok: false, error: err instanceof Error ? err.message : '卸载失败' }
   }
 })

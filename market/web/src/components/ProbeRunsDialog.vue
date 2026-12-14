@@ -65,7 +65,7 @@ async function select(r: ProbeRun) {
           :aria-pressed="detail?.run.id === r.id"
           @click="select(r)"
         >
-          <span class="num">#{{ r.id }}</span> · {{ dateTime(r.queued_at) }}
+          <span class="num">{{ r.id }}</span> · {{ dateTime(r.queued_at) }}
         </button>
       </div>
       <ProbeRunDetail v-if="detail" :detail="detail" :show-answer="showAnswer" />

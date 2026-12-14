@@ -84,7 +84,7 @@ describe('proxy diagnostics', () => {
     expect(wrapper.text()).toContain('已绑定 2 个账号')
     expect(wrapper.findAll('button').some((button) => ['编辑', '删除'].includes(button.text()))).toBe(false)
     expect(wrapper.findAll('button').find((button) => button.text() === '停用')!.attributes('disabled')).toBeDefined()
-    expect(wrapper.findAll('a').map((link) => link.text()).filter((text) => text.startsWith('账号 #'))).toEqual(bindings.assigned_upstream_ids.map((id) => `账号 #${id}`))
+    expect(wrapper.findAll('a').map((link) => link.text()).filter((text) => text.startsWith('账号 '))).toEqual(bindings.assigned_upstream_ids.map((id) => `账号 ${id}`))
     wrapper.unmount()
   })
 
@@ -92,7 +92,7 @@ describe('proxy diagnostics', () => {
     vi.mocked(seller.proxies).mockResolvedValue([{ ...proxy, assigned_upstream_id: 71 }])
     const wrapper = await inventory('seller')
     expect(wrapper.text()).toContain('未绑定账号')
-    expect(wrapper.text()).not.toContain('账号 #71')
+    expect(wrapper.text()).not.toContain('账号 71')
     expect(wrapper.findAll('button').filter((button) => ['编辑', '删除'].includes(button.text()))).toHaveLength(2)
     expect(wrapper.findAll('button').find((button) => button.text() === '停用')!.attributes('disabled')).toBeUndefined()
     wrapper.unmount()

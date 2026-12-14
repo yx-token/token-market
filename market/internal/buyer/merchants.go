@@ -10,18 +10,24 @@ import (
 )
 
 type Merchant struct {
-	SellerID int64     `json:"seller_id"`
-	AddedAt  time.Time `json:"added_at"`
+	SellerID      int64     `json:"seller_id"`
+	SellerAccount string    `json:"seller_account,omitempty"`
+	AddedAt       time.Time `json:"added_at"`
 }
 
 func (s *KeyService) Merchants(ctx context.Context, userID int64) ([]Merchant, error) {
-	rows, err := s.DB.Query(ctx, `SELECT seller_id, added_at FROM buyer_merchants WHERE user_id = $1 ORDER BY added_at DESC, seller_id`, userID)
+	rows, err := s.DB.Query(ctx, `
+		SELECT bm.seller_id, COALESCE(NULLIF(TRIM(u.email), ''), ''), bm.added_at
+		FROM buyer_merchants bm
+		LEFT JOIN users u ON u.id = bm.seller_id
+		WHERE bm.user_id = $1
+		ORDER BY bm.added_at DESC, bm.seller_id`, userID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (Merchant, error) {
 		var m Merchant
-		err := row.Scan(&m.SellerID, &m.AddedAt)
+		err := row.Scan(&m.SellerID, &m.SellerAccount, &m.AddedAt)
 		return m, err
 	})
 }

@@ -251,6 +251,7 @@ export default {
     marketAppeals: 'Appeals',
     marketHotSearches: 'Hot Searches',
     marketPromoChannels: 'Promo Channels',
+    marketHelperInstalls: 'Helper Installs',
     marketRewardTasks: 'Reward Tasks',
     marketCategories: 'Categories',
     marketExtras: 'Shelf Switches',

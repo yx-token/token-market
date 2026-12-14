@@ -51,12 +51,18 @@ const isConsole = computed(() => route.path.startsWith('/admin'))
 const isAuthLite = computed(
   () => route.path === '/helper-auth' || route.path.startsWith('/helper-auth'),
 )
+/** 助手产品页：允许未登录浏览，不自动弹登录 */
+const isHelperProduct = computed(() => route.path === '/helper' || route.path === '/get-started')
 const top = computed(() => route.path.split('/')[1] || 'market')
 const section = computed(() => (isConsole.value || isAuthLite.value ? undefined : sections[top.value]))
 const isActive = (to: string) => route.path === to || route.path.startsWith(`${to}/`)
-/** 市场首页、API 文档：全宽布局，无侧栏 */
+/** 市场首页、API 文档：全宽布局，无侧栏（助手产品页单独壳，不含市场内容） */
 const isMarketBrowse = computed(
-  () => route.path === '/' || route.path.startsWith('/market') || route.path === '/docs' || route.path === '/plaza',
+  () =>
+    route.path === '/' ||
+    route.path.startsWith('/market') ||
+    route.path === '/docs' ||
+    route.path === '/plaza',
 )
 
 watch(
@@ -70,11 +76,15 @@ watch(
   { immediate: true },
 )
 
-// 进站未登录：自动弹出登录窗（对齐闲鱼进站体验）；授权页由自身引导登录
+// 进站未登录：自动弹出登录窗（对齐闲鱼进站体验）；授权页 / 助手产品页不强制
 watch(
-  () => auth.loaded,
-  (loaded) => {
-    if (!loaded || isConsole.value || isAuthLite.value || auth.loggedIn) return
+  () => [auth.loaded, route.path] as const,
+  ([loaded]) => {
+    if (isHelperProduct.value || isAuthLite.value) {
+      loginModal.hide()
+      return
+    }
+    if (!loaded || isConsole.value || auth.loggedIn) return
     loginModal.show({ redirect: route.path.startsWith('/login') ? '/' : route.fullPath })
   },
   { immediate: true },
@@ -94,6 +104,12 @@ function logout() {
 
   <!-- 助手授权：纯净背景，只做登录/授权 -->
   <div v-else-if="isAuthLite" class="xm-auth-lite">
+    <RouterView />
+    <ToastHost />
+  </div>
+
+  <!-- 闲猫助手产品推广页：不挂市场顶栏 / 导航 / 客服 -->
+  <div v-else-if="isHelperProduct" class="xm-helper-product min-h-screen overflow-x-hidden">
     <RouterView />
     <ToastHost />
   </div>

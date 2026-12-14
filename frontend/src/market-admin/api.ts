@@ -462,3 +462,78 @@ export async function getRewardEvents(state = '', page = 1, pageSize = 20, opts?
 export function retryRewardEvent(id: number): Promise<RewardEvent> {
   return marketSend<RewardEvent>('POST', `reward-tasks/events/${id}/retry`)
 }
+
+// ---- 闲猫助手安装统计 ----
+
+export interface HelperInstallSummary {
+  downloads: number
+  online: number
+  bound: number
+  unique_visitors: number
+  unique_users: number
+  by_os: Record<string, number>
+}
+
+export interface HelperInstallEvent {
+  id: number
+  kind: string
+  os: string
+  source: string
+  visitor_id: string
+  user_id?: number | null
+  account: string
+  ip: string
+  user_agent: string
+  referrer: string
+  created_at: string
+}
+
+export interface HelperInstallQuery extends PromoDateRange {
+  kind?: string
+  page?: number
+  page_size?: number
+}
+
+export interface HelperInstallList {
+  from: string | null
+  to: string | null
+  summary: HelperInstallSummary
+  events: HelperInstallEvent[]
+  total: number
+  page: number
+}
+
+export async function getHelperInstalls(
+  query: HelperInstallQuery = {},
+  opts?: MarketRequestOptions,
+): Promise<HelperInstallList> {
+  const params = new URLSearchParams()
+  if (query.from) params.set('from', query.from)
+  if (query.to) params.set('to', query.to)
+  if (query.kind) params.set('kind', query.kind)
+  if (query.page) params.set('page', String(query.page))
+  if (query.page_size) params.set('page_size', String(query.page_size))
+  const qs = params.toString()
+  const result = await marketGet<{
+    from?: string | null
+    to?: string | null
+    summary?: Partial<HelperInstallSummary> | null
+    events?: { items?: HelperInstallEvent[] | null; total?: number } | null
+    page?: number
+  } | null>(`helper-installs${qs ? `?${qs}` : ''}`, opts)
+  return {
+    from: result?.from ?? null,
+    to: result?.to ?? null,
+    summary: {
+      downloads: result?.summary?.downloads ?? 0,
+      online: result?.summary?.online ?? 0,
+      bound: result?.summary?.bound ?? 0,
+      unique_visitors: result?.summary?.unique_visitors ?? 0,
+      unique_users: result?.summary?.unique_users ?? 0,
+      by_os: result?.summary?.by_os ?? {},
+    },
+    events: result?.events?.items ?? [],
+    total: result?.events?.total ?? 0,
+    page: result?.page ?? 1,
+  }
+}

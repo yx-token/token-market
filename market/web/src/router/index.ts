@@ -2,12 +2,25 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import { useAuth } from '@/stores/auth'
 import { useLoginModal } from '@/stores/loginModal'
 import { resourcesForConsolePath } from '@/router/consolePerms'
+import { isHelperPromoHost } from '@/utils/helperHost'
 
 const adminMeta = { auth: true, admin: true } as const
 
 const routes: RouteRecordRaw[] = [
-  { path: '/', name: 'market', component: () => import('@/views/market/MarketView.vue') },
+  {
+    path: '/',
+    name: 'market',
+    component: () => import('@/views/market/MarketView.vue'),
+    // 助手推广子域：首页直接进产品页（服务端也会把 / 302 到 /helper）
+    beforeEnter: (to) => {
+      if (!isHelperPromoHost()) return true
+      return { path: '/helper', query: to.query, hash: to.hash, replace: true }
+    },
+  },
   { path: '/market/listings/:id', name: 'market-listing', component: () => import('@/views/market/ListingView.vue'), props: true },
+  // 闲猫助手产品页（公开，不强制登录）
+  { path: '/helper', name: 'helper-product', component: () => import('@/views/market/GetStartedView.vue') },
+  { path: '/get-started', redirect: '/helper' },
   // 不用 /models：宿主网关已占用 GET /models（OpenAI/Codex 列模型）
   { path: '/plaza', name: 'model-square', component: () => import('@/views/market/ModelSquareView.vue') },
   // API 文档：公开页面，不需要登录

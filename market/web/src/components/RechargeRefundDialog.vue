@@ -57,7 +57,7 @@ async function submit() {
 </script>
 
 <template>
-  <ModalDialog v-model:open="open" :title="order ? `充值单 #${order.id} 退款` : '退款'">
+  <ModalDialog v-model:open="open" :title="order ? `充值单 ${order.id} 退款` : '退款'">
     <template v-if="order">
       <div class="flex items-center justify-between text-sm">
         <span>{{ label('paymentChannel', order.channel).text }} · 实付 <b>{{ money(order.amount) }}</b></span>

@@ -460,6 +460,7 @@ function toSku(it: MarketItem): FeedSku {
     lastCheckedAt: it.last_checked_at,
     sellerAvgRating: it.seller_avg_rating,
     sellerRatingCount: it.seller_rating_count,
+    sellerAccount: it.seller_account?.trim() || undefined,
   }
 }
 

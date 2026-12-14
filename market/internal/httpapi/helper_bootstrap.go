@@ -400,6 +400,7 @@ func (s *Server) downloadOneClickHelper(w http.ResponseWriter, r *http.Request) 
 	default:
 		return httpx.BadRequest("HELPER_OS_UNSUPPORTED", "os must be macos, windows, or linux")
 	}
+	s.recordHelperDownloadQuietly(r, osName, "")
 	if file != "" {
 		w.Header().Set("Content-Type", contentTypeForHelper(downloadName))
 		w.Header().Set("Content-Disposition", contentDispositionAttachment(downloadName))

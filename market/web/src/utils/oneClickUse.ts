@@ -668,7 +668,17 @@ export async function downloadHelperPackage(
   onProgress?: (p: HelperDownloadProgress) => void,
 ): Promise<HelperPackageDownload> {
   const path = ONE_CLICK_HELPER_DOWNLOADS[os]?.url || ONE_CLICK_HELPER_DOWNLOADS.macos.url
-  const url = path.startsWith('http') ? path : `${typeof location !== 'undefined' ? location.origin : ''}${path}`
+  let tracked = path
+  try {
+    // 延迟导入，避免 oneClickUse ↔ promo 循环依赖
+    const { withHelperDownloadQuery } = await import('@/utils/helperInstallStats')
+    tracked = withHelperDownloadQuery(path, 'one-click-modal')
+  } catch {
+    tracked = path
+  }
+  const url = tracked.startsWith('http')
+    ? tracked
+    : `${typeof location !== 'undefined' ? location.origin : ''}${tracked}`
   let res: Response
   try {
     res = await fetch(url, { cache: 'no-store', mode: 'cors' })

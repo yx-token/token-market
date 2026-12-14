@@ -15,6 +15,7 @@ import UseKeyModal from '@/components/UseKeyModal.vue'
 import DateField from '@/components/common/DateField.vue'
 import RouteEditor from '@/components/RouteEditor.vue'
 import { dateTime, money } from '@/utils/format'
+import { label } from '@/utils/labels'
 import { toRoute, validateChain, type HopChoice } from '@/utils/route'
 import { copyText } from '@/utils/clipboard'
 import { sampleRequest } from '@/utils/keySample'
@@ -155,13 +156,13 @@ const form = reactive({
   ips: '',
   expires: '',
 })
-const created = ref<{ key: string; platform: string } | null>(null)
+const created = ref<{ key: string; platform: string; models: string[] } | null>(null)
 // 已取回的明文（点「查看」后按 Key id 缓存），刷新浏览器后再点一次即可重新取回
 const revealed = reactive<Record<number, { key: string; platform: string }>>({})
 const revealing = ref(0)
 
 const useKeyOpen = ref(false)
-const useKeyTarget = ref<{ key: string; platform: string; name: string } | null>(null)
+const useKeyTarget = ref<{ key: string; platform: string; name: string; models: string[] } | null>(null)
 const ccsClientOpen = ref(false)
 const ccsPending = ref<BuyerKey | null>(null)
 
@@ -197,7 +198,9 @@ onMounted(async () => {
     openCreate()
     form.type = 'chain'
     form.hops = [{ listingId: pre, platform: l.platform }]
-    form.name = `商家 #${l.seller_id} · 挂单 #${pre}`
+    const seller = String(l.seller_account || '').trim() || '卖家'
+    const title = String(l.title || '').trim() || label('platform', l.platform).text
+    form.name = `${seller} · ${title}`
   }
 })
 
@@ -233,7 +236,7 @@ function openEdit(k: BuyerKey) {
       : { listingId: h.listing_id, platform: listings.value.find((l) => l.listing_id === h.listing_id)?.platform ?? '' },
   )
   Object.assign(form, {
-    name: k.name,
+    name: keyDisplayName(k),
     type: k.route_type === 'chain' ? 'chain' : 'default',
     pool: k.route_type === 'default' ? (k.hops?.[0]?.pool ?? '') : (pools.value[0]?.name ?? ''),
     hops: k.route_type === 'chain' ? hops : [],
@@ -287,7 +290,11 @@ async function save() {
   const res = await run(() => buyer.createKey({ name: form.name, route: routeInput, limits: limits.value }))
   if (res) {
     showForm.value = false
-    created.value = { key: res.key, platform: res.detail.platform ?? '' }
+    created.value = {
+      key: res.key,
+      platform: res.detail.platform ?? '',
+      models: modelsFromHops(res.detail.hops),
+    }
     keys.load()
   }
 }
@@ -297,7 +304,7 @@ async function toggle(k: BuyerKey) {
 }
 
 async function remove(k: BuyerKey) {
-  if (!confirm(`删除 Key「${k.name}」？删除后立即失效，不能恢复。`)) return
+  if (!confirm(`删除 Key「${keyDisplayName(k)}」？删除后立即失效，不能恢复。`)) return
   if (await run(() => buyer.deleteKey(k.id), '已删除')) keys.load()
 }
 
@@ -310,12 +317,53 @@ function poolLabel(name: string) {
   return p?.platform === 'composite' ? `${base} · 平台保障池` : `${base} · 平台保障`
 }
 
+function listingHopLabel(listingId?: number) {
+  const l = listings.value.find((x) => x.listing_id === listingId)
+  if (!l) return '卖家挂单'
+  const seller = String(l.seller_account || '').trim() || '卖家'
+  const title = String(l.title || '').trim() || label('platform', l.platform).text
+  return `${seller} · ${title}`
+}
+
 function hopText(h: { listing_id?: number; pool?: string }) {
-  return h.pool ? `默认分组 ${poolLabel(h.pool)}` : `卖家挂单 #${h.listing_id}`
+  if (h.pool) return `默认分组 ${poolLabel(h.pool)}`
+  return listingHopLabel(h.listing_id)
+}
+
+/** 历史 Key 名称里常有「商家 #id · 挂单 #id」，列表展示时去掉编号。 */
+function scrubLegacyIds(name: string) {
+  return String(name || '')
+    .replace(/商家\s*#\d+/g, '卖家')
+    .replace(/挂单\s*#\d+/g, '挂单')
+    .replace(/\s*[·/]\s*挂单(?=\s*[·/]|$)/g, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*[·/]\s*$/g, '')
+    .trim()
+}
+
+/** 列表标题：有挂单信息时用账号+标题，否则清洗旧名称。 */
+function keyDisplayName(k: BuyerKey) {
+  const hops = k.hops ?? []
+  if (hops.length) {
+    const parts = hops.map((h) => hopText(h))
+    const resolved = hops.some(
+      (h) => h.pool || listings.value.some((l) => l.listing_id === h.listing_id),
+    )
+    if (resolved) return parts.join(' → ')
+  }
+  return scrubLegacyIds(k.name) || k.name
 }
 
 function packForKey(keyId: number): QuotaPack | undefined {
   return (packs.data.value ?? []).find((p) => p.buyer_key_id === keyId && (p.status === 'active' || p.status === 'depleted'))
+}
+
+function packListingLabel(p: QuotaPack) {
+  const l = listings.value.find((x) => x.listing_id === p.listing_id)
+  if (!l) return '订阅套餐'
+  const seller = String(l.seller_account || '').trim() || '卖家'
+  const title = String(l.title || '').trim() || label('platform', l.platform).text
+  return `${seller} · ${title}`
 }
 
 async function copy(text: string) {
@@ -354,13 +402,29 @@ async function copyKey(k: BuyerKey) {
   if (text) await copy(text)
 }
 
-/** 该 Key 的调用示例：按首跳平台取协议与模型名。 */
-function sample(platform: string, key: string) {
-  return sampleRequest(platform, baseURL.value, key, cfg.config.price_models ?? [])
+/** 从挂单 hops 收集模型白名单；没有挂单时退回市场价目表。 */
+function modelsFromHops(hops: BuyerKey['hops']): string[] {
+  const out: string[] = []
+  for (const h of hops ?? []) {
+    if (!h.listing_id) continue
+    const l = listings.value.find((x) => x.listing_id === h.listing_id)
+    if (l?.models?.length) out.push(...l.models)
+  }
+  if (out.length) return [...new Set(out)]
+  return cfg.config.price_models ?? []
+}
+
+function modelsForKey(k: BuyerKey): string[] {
+  return modelsFromHops(k.hops)
+}
+
+/** 该 Key 的调用示例：按首跳平台取协议，模型优先用挂单白名单。 */
+function sample(platform: string, key: string, models?: string[]) {
+  return sampleRequest(platform, baseURL.value, key, models ?? cfg.config.price_models ?? [])
 }
 
 const createdSample = computed(() =>
-  created.value ? sample(created.value.platform, created.value.key) : null,
+  created.value ? sample(created.value.platform, created.value.key, created.value.models) : null,
 )
 
 async function openUseKey(k: BuyerKey) {
@@ -372,7 +436,8 @@ async function openUseKey(k: BuyerKey) {
   useKeyTarget.value = {
     key: plain,
     platform: revealed[k.id]?.platform || k.platform || '',
-    name: k.name,
+    name: keyDisplayName(k),
+    models: modelsForKey(k),
   }
   useKeyOpen.value = true
 }
@@ -383,6 +448,7 @@ async function openUseKeyCreated() {
     key: created.value.key,
     platform: created.value.platform,
     name: '刚创建的 Key',
+    models: created.value.models,
   }
   useKeyOpen.value = true
 }
@@ -467,7 +533,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
       <h2>我的订阅套餐</h2>
       <div v-for="p in packs.data.value" :key="p.id" class="xm-pack-row">
         <span class="xm-tag pack">订阅套餐</span>
-        <span class="font-semibold">#{{ p.listing_id }}</span>
+        <span class="font-semibold">{{ packListingLabel(p) }}</span>
         <span>面额 ¥{{ p.face_value.toFixed(0) }} · 剩余 <b style="color:#ff5000">¥{{ p.remaining.toFixed(2) }}</b></span>
         <span style="color:#888">{{ p.status }}</span>
       </div>
@@ -494,7 +560,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
         :data-guide="ki === 0 ? 'keys-card' : undefined"
       >
         <div class="xm-key-top">
-          <span class="name">{{ k.name }}</span>
+          <span class="name" :title="k.name">{{ keyDisplayName(k) }}</span>
           <span class="prefix">{{ k.key_prefix }}…</span>
           <span class="xm-tag" :class="k.status === 'active' ? 'on' : 'off'">{{ k.status === 'active' ? '使用中' : k.status }}</span>
           <span v-if="packForKey(k.id)" class="xm-tag pack">订阅套餐</span>
@@ -545,10 +611,10 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
           <code>{{ keyPlain(k) }}</code>
         </div>
         <div v-if="keyPlain(k)" class="xm-key-sample">
-          <div class="lab">调用示例 · {{ sample(k.platform ?? '', keyPlain(k)).label }}</div>
-          <pre class="codeblock">{{ sample(k.platform ?? '', keyPlain(k)).code }}</pre>
-          <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="copy(sample(k.platform ?? '', keyPlain(k)).code)">复制示例</button>
-          <p class="hint">{{ sample(k.platform ?? '', keyPlain(k)).note }}</p>
+          <div class="lab">调用示例 · {{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).label }}</div>
+          <pre class="codeblock">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code }}</pre>
+          <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="copy(sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code)">复制示例</button>
+          <p class="hint">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).note }}</p>
         </div>
         <div v-else-if="k.recoverable === false" class="xm-meta">
           <span>这个 Key 创建较早，平台没有保存明文，无法再次查看；需要明文请新建一个 Key。</span>
@@ -640,6 +706,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
       :base-url="baseURL"
       :platform="useKeyTarget?.platform"
       :key-name="useKeyTarget?.name"
+      :models="useKeyTarget?.models"
     />
 
     <ModalDialog :open="ccsClientOpen" title="选择 CCS 客户端" @update:open="(v: boolean) => !v && (ccsClientOpen = false, ccsPending = null)">

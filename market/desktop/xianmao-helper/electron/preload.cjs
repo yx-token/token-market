@@ -78,4 +78,10 @@ contextBridge.exposeInMainWorld('xianmaoHelper', {
   cancel() {
     return ipcRenderer.invoke('one-click:cancel')
   },
+  opLogStats() {
+    return ipcRenderer.invoke('one-click:op-log-stats')
+  },
+  opLogRecent(limit) {
+    return ipcRenderer.invoke('one-click:op-log-recent', limit)
+  },
 })

@@ -137,7 +137,7 @@ function scopeText(platforms: string[], models: string[]) {
     <section class="card" aria-labelledby="credit-form-title">
       <div class="seller-section">
         <div>
-          <p class="seller-kicker">{{ editingId ? `编辑活动 #${editingId}` : '上架新活动' }}</p>
+          <p class="seller-kicker">{{ editingId ? `编辑活动 ${editingId}` : '上架新活动' }}</p>
           <h2 id="credit-form-title">实付价和额度面值要同时写清</h2>
         </div>
         <button v-if="editingId" type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="resetForm">取消编辑</button>
@@ -221,7 +221,7 @@ function scopeText(platforms: string[], models: string[]) {
         <article v-for="row in visible" :key="row.id" class="card">
           <div class="seller-section">
             <div>
-              <p class="seller-kicker">#{{ row.id }} · {{ row.status === 'paused' ? '停售' : '在售' }}</p>
+              <p class="seller-kicker">{{ row.id }} · {{ row.status === 'paused' ? '停售' : '在售' }}</p>
               <h3 class="text-[16px] font-extrabold">{{ row.title }}</h3>
             </div>
             <div class="seller-toolbar">

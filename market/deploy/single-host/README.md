@@ -32,6 +32,8 @@ Edge 的买家 IP 白名单和无效 Key 限流在两个入口均使用 `TM_EDGE
 
 现有 `idlicat.com` 拓扑将 `/opt/token-market/.env` 中 `EDGE_PUBLIC_URL=https://idlicat.com:8090` 改为 `EDGE_PUBLIC_URL=https://idlicat.com`，换新宿主镜像并重新创建容器。现有 443 的 `location /` 已转发至 `127.0.0.1:8080`，无需为模型路径另配反代；8090 的 TLS nginx server 暂时保留给旧客户端。保留当前容器的 `TM_EDGE_TRUSTED_PROXIES=172.31.250.1/32`；采用本仓 compose 时须在 `.env` 显式配置 `EDGE_TRUSTED_PROXIES=172.31.250.1/32`，否则默认空值会关闭转发 IP 信任。
 
+助手推广子域默认 `helper.idlicat.com`：DNS/证书指向与主站相同入口后，应用会把该 Host 的 `/` 302 到 `/helper`。详见 [docs/2026-12-10-helper-subdomain.md](../../docs/2026-12-10-helper-subdomain.md)；可选 `TM_HELPER_HOSTS`。
+
 宿主主端口不设置响应写超时，Edge 仍按自身首字节超时控制回源并逐块 flush；请求体同时受到 nginx、宿主全局上限与 Edge 上限约束。当前 Edge 默认上限是 32 MiB，宿主默认全局上限为 256 MiB，实际取较小值；不要把 nginx 的 `client_max_body_size 256m` 理解为买家可上传 256 MiB。
 
 本 compose 给宿主 `stop_grace_period: 45s`，留给 Edge 最多 30 秒等待在途请求并排空 attempt 日志。沿用旧 compose 时 Docker 默认停机宽限可能只有 10 秒，升级时应同步此项，避免长请求在重启时被容器强制终止。
