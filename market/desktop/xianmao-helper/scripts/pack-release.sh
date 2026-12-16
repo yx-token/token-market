@@ -24,6 +24,35 @@ is_windows_host() {
   [[ -n "${WINDIR:-}" || -n "${SystemRoot:-}" ]]
 }
 
+# 用户指引写的是「闲猫助手.app」。executableName 若顶层设成 ASCII，electron-builder
+# 会把 .app 打成 XianmaoHelper.app，零基础照抄 xattr 命令会 No such file。
+# 这里把产物统一成中文名，和浏览器下载名「闲猫助手.zip」一致。
+normalize_mac_app_name() {
+  local dir app
+  for dir in dist/mac dist/mac-arm64 dist/mac-x64; do
+    [[ -d "$dir" ]] || continue
+    if [[ -d "$dir/XianmaoHelper.app" && ! -d "$dir/闲猫助手.app" ]]; then
+      mv "$dir/XianmaoHelper.app" "$dir/闲猫助手.app"
+      echo "[pack] renamed $dir/XianmaoHelper.app -> 闲猫助手.app"
+    fi
+  done
+  # 已打好的 zip：解压改名再压回稳定别名
+  local zip tmp
+  zip="$(ls -1t dist/xianmao-helper-mac-*.zip dist/xianmao-helper-macos.zip 2>/dev/null | head -1 || true)"
+  [[ -n "$zip" ]] || return 0
+  if unzip -l "$zip" 2>/dev/null | grep -q 'XianmaoHelper\.app/'; then
+    tmp="$(mktemp -d "${TMPDIR:-/tmp}/xm-helper-mac.XXXXXX")"
+    unzip -q "$zip" -d "$tmp"
+    if [[ -d "$tmp/XianmaoHelper.app" ]]; then
+      mv "$tmp/XianmaoHelper.app" "$tmp/闲猫助手.app"
+    fi
+    rm -f dist/xianmao-helper-macos.zip
+    (cd "$tmp" && zip -qry "$ROOT/dist/xianmao-helper-macos.zip" .)
+    rm -rf "$tmp"
+    echo "[pack] normalized zip app name -> 闲猫助手.app"
+  fi
+}
+
 pack_mac() {
   echo "[pack] macOS zip/dmg…"
   npx electron-builder --mac zip dmg --x64 --arm64
@@ -34,6 +63,8 @@ pack_mac() {
     cp -f "$zip" dist/xianmao-helper-macos.zip
     echo "[pack] -> dist/xianmao-helper-macos.zip"
   fi
+  # 必须在 cp 之后：把包内 XianmaoHelper.app 统一成指引里的「闲猫助手.app」
+  normalize_mac_app_name
 }
 
 pack_win_nsis() {

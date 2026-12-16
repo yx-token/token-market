@@ -56,6 +56,7 @@ npm run dist:win
 - `dist/xianmao-helper-windows-setup.exe`（Windows 安装包；请在 Windows 本机 / CI `windows-latest` 打包）
 - `dist/xianmao-helper-windows-x64.zip`（可选便携包）
 - 浏览器下载名：`闲猫助手.exe` / `闲猫助手.zip`
+- macOS zip 内应用名必须是 `闲猫助手.app`（与网页「已损坏」修复命令一致；勿再用顶层 `executableName` 把包打成 `XianmaoHelper.app`）
 - `dist/xianmao-helper-linux-x64.AppImage`（可选）
 
 站点接口：

@@ -32,19 +32,30 @@ async function authorize() {
   errorText.value = ''
   try {
     const out = await buyer.authorizeHelperAuth(code.value)
-    // 顺带推本机桥，助手轮询到之前就能刷新顶栏
+    // 推本机桥并拉起助手窗口（授权后浏览器在前台，零基础用户以为助手打不开）
     if (auth.user) {
-      void syncHelperSession({
+      await syncHelperSession({
         userId: auth.user.id,
         account: auth.user.email || out.account || '',
         apiBase: typeof location !== 'undefined' ? location.origin : '',
-        retries: 2,
+        retries: 3,
       })
+    }
+    try {
+      await fetch('http://127.0.0.1:39217/open', {
+        method: 'POST',
+        mode: 'cors',
+        cache: 'no-store',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      })
+    } catch {
+      /* 助手未开则忽略；用户可再从程序坞点开 */
     }
     phase.value = 'done'
     message.value = out.account
-      ? `已授权「${out.account}」。可以回到闲猫助手窗口。`
-      : '已授权。可以回到闲猫助手窗口。'
+      ? `已授权「${out.account}」。正在打开闲猫助手…`
+      : '已授权。正在打开闲猫助手…'
   } catch (e) {
     phase.value = 'error'
     errorText.value = e instanceof Error ? e.message : '授权失败'

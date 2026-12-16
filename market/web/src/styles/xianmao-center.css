@@ -276,12 +276,52 @@
   margin-bottom: 16px;
 }
 
+/* API Key 页顶栏：标题更矮、Base URL + 选用提示收成一行 */
+.xm-market .xm-keys-head > div { margin-bottom: 10px; }
+.xm-market .xm-keys-head h1 { font-size: 22px; }
+.xm-market .xm-keys-head p { margin-top: 4px; font-size: 13px; line-height: 1.4; }
+.xm-market .xm-keys-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 10px;
+  margin: -8px 0 10px;
+  padding: 8px 10px;
+  background: #fff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  border-radius: 10px;
+}
+.xm-market .xm-keys-toolbar .lab {
+  font-size: 11px;
+  font-weight: 800;
+  color: #888;
+  flex: 0 0 auto;
+}
+.xm-market .xm-keys-toolbar code {
+  flex: 1 1 180px;
+  min-width: 0;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #fffdf0;
+  border: 1px solid rgba(255, 230, 15, 0.85);
+  font-size: 13px;
+  font-weight: 700;
+  color: #1f1f1f;
+  word-break: break-all;
+}
+.xm-market .xm-keys-toolbar .tip {
+  flex: 1 1 240px;
+  font-size: 12px;
+  color: #777;
+  line-height: 1.35;
+}
+
 .xm-market .xm-card-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 8px;
   /* 只限制列表高度，页面其它区域不动 */
-  max-height: min(560px, 60vh);
+  max-height: min(720px, 70vh);
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -291,8 +331,123 @@
 .xm-market .xm-key-card {
   background: #fff;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 14px;
-  padding: 16px;
+  border-radius: 10px;
+  padding: 10px 12px;
+}
+.xm-market .xm-key-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0 0 8px;
+}
+.xm-market .xm-key-filter {
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: #f7f7f7;
+  border-radius: 999px;
+  padding: 4px 10px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 750;
+  color: #555;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.xm-market .xm-key-filter .n {
+  font-variant-numeric: tabular-nums;
+  color: #888;
+  font-weight: 700;
+}
+.xm-market .xm-key-filter.on {
+  background: #ffe60f;
+  color: #1f1f1f;
+  border-color: transparent;
+}
+.xm-market .xm-key-filter.on .n { color: #666; }
+.xm-market .xm-key-card--role {
+  border-left: 3px solid #d4d4d4;
+}
+.xm-market .xm-key-card--role.is-pool { border-left-color: #eab308; }
+.xm-market .xm-key-card--role.is-merchant { border-left-color: #ca8a04; }
+.xm-market .xm-key-card--role.is-mixed { border-left-color: #a16207; }
+.xm-market .xm-key-row {
+  display: grid;
+  grid-template-columns: minmax(200px, 1.1fr) minmax(180px, 1.4fr) auto;
+  align-items: center;
+  gap: 8px 14px;
+}
+.xm-market .xm-key-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+.xm-market .xm-key-mid {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+}
+.xm-market .xm-key-badges { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+.xm-market .xm-key-titleline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+  min-width: 0;
+}
+.xm-market .xm-key-title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 800;
+  color: #1f1f1f;
+  line-height: 1.3;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.xm-market .xm-key-duty {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.3;
+  color: #888;
+  white-space: nowrap;
+}
+.xm-market .xm-key-seller {
+  margin: 0;
+  font-size: 12px;
+  color: #999;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: 220px;
+}
+.xm-market .xm-key-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 11px;
+  color: #888;
+}
+.xm-market .xm-key-sub .prefix {
+  font-family: ui-monospace, Menlo, monospace;
+  font-size: 11px;
+  color: #888;
+  flex: 0 0 auto;
+}
+.xm-market .xm-key-quota { color: #666; }
+.xm-market .xm-key-quota.warn { color: #991b1b; font-weight: 700; }
+.xm-market .xm-key-time { color: #aaa; }
+.xm-market .xm-key-route-empty { font-size: 12px; color: #999; }
+.xm-market .xm-key-more {
+  margin-top: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 8px;
+  border-top: 1px solid rgba(0, 0, 0, 0.06);
 }
 .xm-market .xm-key-top {
   display: flex;
@@ -301,7 +456,8 @@
   gap: 8px 12px;
 }
 .xm-market .xm-key-top .name { font-weight: 800; font-size: 15px; color: #1f1f1f; }
-.xm-market .xm-key-top .prefix {
+.xm-market .xm-key-top .prefix,
+.xm-market .xm-meta .prefix {
   font-family: ui-monospace, Menlo, monospace;
   font-size: 12px;
   color: #888;
@@ -310,51 +466,93 @@
   display: inline-block;
   font-size: 11px;
   font-weight: 800;
-  padding: 2px 8px;
-  border-radius: 6px;
+  padding: 1px 6px;
+  border-radius: 5px;
   background: #f3f3f3;
   color: #444;
+  line-height: 1.45;
 }
 .xm-market .xm-tag.on { background: #dcfce7; color: #166534; }
 .xm-market .xm-tag.off { background: #f3f4f6; color: #6b7280; }
 .xm-market .xm-tag.pack { background: #ffedd5; color: #9a3412; }
 .xm-market .xm-tag.warn { background: #fee2e2; color: #991b1b; }
-.xm-market .xm-key-actions { margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap; }
+.xm-market .xm-tag.plat { background: #fff7cc; color: #854d0e; }
+.xm-market .xm-tag.role-pool { background: #ffe60f; color: #1f1f1f; }
+.xm-market .xm-tag.role-merchant { background: #fff3a3; color: #713f12; }
+.xm-market .xm-tag.role-mixed { background: #fde68a; color: #854d0e; }
+.xm-market .xm-tag.role-unknown { background: #f5f5f0; color: #78716c; }
+.xm-market .xm-key-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: flex-end;
+}
 
 .xm-market .xm-hops {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 4px;
   align-items: center;
-  font-size: 13px;
+  font-size: 12px;
+  width: 100%;
 }
 .xm-market .xm-hop {
   display: inline-flex;
   align-items: center;
   border: 1px solid rgba(0, 0, 0, 0.08);
-  border-radius: 8px;
+  border-radius: 6px;
   overflow: hidden;
   background: #fafafa;
+  max-width: 100%;
 }
-.xm-market .xm-hop .pos {
-  padding: 4px 8px;
-  background: #fff;
+.xm-market .xm-hop.pool { background: #fffce8; border-color: #ffe60f; }
+.xm-market .xm-hop.listing { background: #fff8d6; border-color: #facc15; }
+.xm-market .xm-hop .pos,
+.xm-market .xm-hop .kind {
+  padding: 1px 5px;
+  background: rgba(255, 255, 255, 0.7);
   border-right: 1px solid rgba(0, 0, 0, 0.08);
   font-family: ui-monospace, Menlo, monospace;
-  font-size: 11px;
-  color: #888;
+  font-size: 10px;
+  font-weight: 800;
+  color: #666;
 }
-.xm-market .xm-hop .txt { padding: 4px 10px; font-weight: 600; color: #1f1f1f; }
+.xm-market .xm-hop .txt {
+  padding: 1px 6px;
+  font-weight: 600;
+  color: #1f1f1f;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  max-width: min(360px, 100%);
+}
 .xm-market .xm-arrow { color: #bbb; font-family: ui-monospace, Menlo, monospace; }
 
 .xm-market .xm-meta {
-  margin-top: 10px;
+  margin-top: 8px;
   font-size: 12px;
   color: #888;
   display: flex;
   flex-wrap: wrap;
-  gap: 10px 16px;
+  gap: 8px 12px;
+}
+
+@media (max-width: 900px) {
+  .xm-market .xm-key-row {
+    grid-template-columns: 1fr auto;
+  }
+  .xm-market .xm-key-mid {
+    grid-column: 1 / -1;
+    order: 3;
+  }
+}
+@media (max-width: 720px) {
+  .xm-market .xm-key-row { grid-template-columns: 1fr; }
+  .xm-market .xm-key-title { white-space: normal; }
+  .xm-market .xm-key-duty { white-space: normal; }
+  .xm-market .xm-key-actions { justify-content: flex-start; width: 100%; }
 }
 
 .xm-market .xm-key-plain {

@@ -32,6 +32,9 @@ contextBridge.exposeInMainWorld('xianmaoHelper', {
   vendors(clientId) {
     return ipcRenderer.invoke('one-click:vendors', clientId)
   },
+  listKeys() {
+    return ipcRenderer.invoke('one-click:list-keys')
+  },
   agents() {
     return ipcRenderer.invoke('one-click:agents')
   },

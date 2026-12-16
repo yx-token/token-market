@@ -149,6 +149,65 @@ function resolveWinExeInDir(dir) {
   return null
 }
 
+/**
+ * macOS .app 必须能真正启动：残缺包（只有 Frameworks、缺 MacOS / Info.plist）
+ * 不能算「已装」，否则助手显示已装却点开报「已损坏或不完整」。
+ */
+function isUsableMacApp(appPath) {
+  if (!appPath || !/\.app$/i.test(String(appPath))) return false
+  try {
+    if (!fs.existsSync(appPath) || !fs.statSync(appPath).isDirectory()) return false
+    const contents = path.join(appPath, 'Contents')
+    const macosDir = path.join(contents, 'MacOS')
+    if (!fs.existsSync(macosDir) || !fs.statSync(macosDir).isDirectory()) return false
+
+    let execName = ''
+    const plist = path.join(contents, 'Info.plist')
+    if (fs.existsSync(plist)) {
+      try {
+        const r = spawnSync('/usr/libexec/PlistBuddy', ['-c', 'Print :CFBundleExecutable', plist], {
+          encoding: 'utf8',
+        })
+        if (r.status === 0) execName = String(r.stdout || '').trim()
+      } catch {
+        /* ignore */
+      }
+      if (!execName) {
+        try {
+          const raw = fs.readFileSync(plist, 'utf8')
+          const m = raw.match(/<key>CFBundleExecutable<\/key>\s*<string>([^<]+)<\/string>/i)
+          if (m) execName = String(m[1] || '').trim()
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+
+    if (execName && !execName.includes('/') && !execName.includes('\\')) {
+      const bin = path.join(macosDir, execName)
+      try {
+        if (fs.existsSync(bin) && fs.statSync(bin).isFile()) return true
+      } catch {
+        /* ignore */
+      }
+      return false
+    }
+
+    // 无 CFBundleExecutable 时：MacOS 下有任意主程序文件才算可用
+    for (const name of fs.readdirSync(macosDir)) {
+      if (!name || name.startsWith('.')) continue
+      try {
+        if (fs.statSync(path.join(macosDir, name)).isFile()) return true
+      } catch {
+        /* ignore */
+      }
+    }
+    return false
+  } catch {
+    return false
+  }
+}
+
 /** 把「路径候选」解析成真正可打开的目标；纯数据目录（如 Local\\Codex）返回 null。 */
 function resolveLaunchableApp(candidate) {
   if (!candidate) return null
@@ -161,7 +220,9 @@ function resolveLaunchableApp(candidate) {
       return candidate
     }
     if (st.isDirectory()) {
-      if (isMac() && /\.app$/i.test(candidate)) return candidate
+      if (isMac() && /\.app$/i.test(candidate)) {
+        return isUsableMacApp(candidate) ? candidate : null
+      }
       if (isWin()) return resolveWinExeInDir(candidate)
     }
   } catch {
@@ -2238,6 +2299,8 @@ module.exports = {
   spawnDetached,
   waitHttpOk,
   whichBin,
+  isUsableMacApp,
+  resolveLaunchableApp,
   findInstalledApp,
   findWinAppByRunningProcess,
   findWinAppByUninstallRegistry,

@@ -523,9 +523,33 @@ function markUiReady() {
   flushPendingProgress()
 }
 
+function revealMainWindow(win = mainWindow) {
+  if (!win || win.isDestroyed()) return
+  try {
+    if (typeof win.isMinimized === 'function' && win.isMinimized()) win.restore()
+  } catch {
+    /* ignore */
+  }
+  try {
+    win.show()
+    win.focus()
+  } catch {
+    /* ignore */
+  }
+  // 短暂置顶，避免授权回跳后仍被浏览器挡住、用户以为助手打不开
+  try {
+    win.setAlwaysOnTop(true)
+    setTimeout(() => {
+      if (win && !win.isDestroyed()) win.setAlwaysOnTop(false)
+    }, 2500)
+  } catch {
+    /* ignore */
+  }
+}
+
 function createWindow() {
   if (mainWindow && !mainWindow.isDestroyed()) {
-    mainWindow.focus()
+    revealMainWindow(mainWindow)
     // 已有窗口时补推最近一次进度（用户关过再开、或 reload 后）
     if (uiReady && lastProgress) {
       mainWindow.webContents.send('one-click:progress', lastProgress)
@@ -551,14 +575,12 @@ function createWindow() {
   })
   const reveal = () => {
     if (!mainWindow || mainWindow.isDestroyed()) return
-    mainWindow.center()
-    mainWindow.show()
-    mainWindow.focus()
-    // 短暂置顶，避免被空白 Electron 壳挡住、用户只看见欢迎页
-    mainWindow.setAlwaysOnTop(true)
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) mainWindow.setAlwaysOnTop(false)
-    }, 2500)
+    try {
+      mainWindow.center()
+    } catch {
+      /* ignore */
+    }
+    revealMainWindow(mainWindow)
   }
   // 先挂 ready-to-show 再 loadFile，避免本地页加载太快导致窗口一直不显示
   mainWindow.once('ready-to-show', reveal)
@@ -732,6 +754,8 @@ async function startBrowserLogin(send) {
       message: `已登录 · ${account.account || account.user_id || ''}`,
       account,
     })
+    // 浏览器授权完成后把助手拉回前台（否则用户只看见网页，以为助手没了）
+    createWindow()
     return { ok: true, account }
   }
   helperAuthAbort = null
@@ -929,9 +953,10 @@ async function fetchModelIds(baseURL, key) {
 async function finalizeVendorKey(raw, client, want, api) {
   const { platformLabel, pickModelForPlatform, defaultModelForPlatform } = require('./vendors.cjs')
   const platform = String(raw.platform || want).trim().toLowerCase() || want
-  if (platform !== want) {
+  // composite 保障池可服务多厂商客户端；其余必须与所选厂商一致
+  if (platform !== want && platform !== 'composite') {
     throw new Error(
-      `需要 ${platformLabel(want)} 密钥，但服务端返回的是 ${platformLabel(platform)}。请换厂商后点「重新配置」。`,
+      `需要 ${platformLabel(want)} 密钥，但服务端返回的是 ${platformLabel(platform)}。请换厂商或换一把 Key 后点「重新配置」。`,
     )
   }
   const baseURL = pickClientBaseURL(raw.base_url, api)
@@ -963,7 +988,7 @@ async function finalizeVendorKey(raw, client, want, api) {
   return next
 }
 
-async function resolveVendorKey(creds, client, platform) {
+async function resolveVendorKey(creds, client, platform, keyId) {
   const { preferredVendor, platformLabel } = require('./vendors.cjs')
   const want = String(platform || preferredVendor(client) || '').trim().toLowerCase()
   const api = resolveSiteAPI()
@@ -974,7 +999,8 @@ async function resolveVendorKey(creds, client, platform) {
   if (!bearer) {
     throw new Error('还没有登录会话，请先点右上角「浏览器登录」')
   }
-  // 每次「重新配置 / 一键使用」都向服务端按厂商取最新密钥（会话鉴权，不依赖网页旧 tm- key）
+  const pickedKeyId = Number(keyId) > 0 ? Number(keyId) : 0
+  // 每次「重新配置 / 一键使用」都向服务端取密钥；可指定买家 Key，否则按厂商自动选用/创建
   try {
     const res = await fetch(`${api}/api/one-click/helper/resolve-key`, {
       method: 'POST',
@@ -983,7 +1009,11 @@ async function resolveVendorKey(creds, client, platform) {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${bearer}`,
       },
-      body: JSON.stringify({ client, platform: want }),
+      body: JSON.stringify({
+        client,
+        platform: want,
+        ...(pickedKeyId > 0 ? { key_id: pickedKeyId } : {}),
+      }),
       cache: 'no-store',
     })
     const body = await res.json().catch(() => ({}))
@@ -1084,6 +1114,7 @@ function enqueueLocalSetup(client, send, opts = {}) {
     return Promise.resolve()
   }
   const platform = String(opts.platform || '').trim()
+  const keyId = Number(opts.key_id || opts.keyId || 0) || 0
   if (!platform) {
     send({
       step: 'error',
@@ -1111,14 +1142,14 @@ function enqueueLocalSetup(client, send, opts = {}) {
     jobSend({
       step: 'exchange',
       status: 'active',
-      message: '正在按厂商准备密钥…',
+      message: keyId > 0 ? '正在按所选 Key 准备配置…' : '正在按厂商准备密钥…',
       account: bound,
       client,
     })
     let payload
     let workingCreds = creds
     try {
-      payload = await resolveVendorKey(workingCreds, client, platform)
+      payload = await resolveVendorKey(workingCreds, client, platform, keyId)
     } catch (err) {
       const needRelogin =
         err?.code === 'HELPER_AUTH_EXPIRED' ||
@@ -1397,8 +1428,10 @@ function startLocalBridge() {
             }
           : null
         notifySessionUI(account)
+        // 网页授权页同步会话时顺带拉起助手窗口
+        createWindow()
         res.writeHead(200, { 'Content-Type': 'application/json' })
-        res.end(JSON.stringify({ ok: true, account }))
+        res.end(JSON.stringify({ ok: true, account, opened: true }))
       } catch (err) {
         res.writeHead(500, { 'Content-Type': 'application/json' })
         res.end(JSON.stringify({ ok: false, error: err instanceof Error ? err.message : 'error' }))
@@ -1431,8 +1464,9 @@ if (!gotLock) {
 } else {
   app.on('second-instance', (_event, argv) => {
     const link = takeArgvDeepLink(argv)
+    // 无论是否带深链，都先把已有窗口拉回前台（用户再点 Dock/下载包时不会「闪一下就没了」）
+    createWindow()
     if (link) void handleDeepLink(link)
-    else createWindow()
   })
 
   // 关窗后仍保活本机桥（网页要继续探测 39217）；macOS 点程序坞图标会再开窗
@@ -1848,17 +1882,42 @@ ipcMain.handle('one-click:setup-agent', async (_e, clientId, opts) => {
   const force = !!(opts && opts.force)
   const skipPreflight = !!(opts && opts.skipPreflight)
   const platform = String((opts && opts.platform) || '').trim()
+  const keyId = Number((opts && (opts.key_id || opts.keyId)) || 0) || 0
   if (!skipPreflight) {
     const pf = runPreflight(client)
     if (!pf.ok && !force) {
-      logOp('agent.setup.blocked', { reason: 'preflight', client, platform })
+      logOp('agent.setup.blocked', { reason: 'preflight', client, platform, key_id: keyId })
       return { ok: false, error: '本机资源不满足安装要求', preflight: pf, blocked: true }
     }
   }
   createWindow()
-  logOp('agent.setup.queue', { client, platform, force })
-  void enqueueLocalSetup(client, sendToUI, { platform })
-  return { ok: true, queued: true, client, platform }
+  logOp('agent.setup.queue', { client, platform, key_id: keyId, force })
+  void enqueueLocalSetup(client, sendToUI, { platform, key_id: keyId })
+  return { ok: true, queued: true, client, platform, key_id: keyId }
+})
+
+ipcMain.handle('one-click:list-keys', async () => {
+  const bound = readBoundAccount()
+  const creds = bound ? readBoundCredentials({ allowMigrate: true }) : null
+  const bearer = helperAuthBearer(creds)
+  if (!bearer) return { ok: false, error: '未登录', keys: [] }
+  const api = resolveSiteAPI()
+  try {
+    const res = await fetch(`${api}/api/one-click/helper/keys`, {
+      headers: { Accept: 'application/json', Authorization: `Bearer ${bearer}` },
+      cache: 'no-store',
+    })
+    const body = await res.json().catch(() => ({}))
+    if (!res.ok) {
+      const msg = body?.error?.message || body?.message || `HTTP ${res.status}`
+      return { ok: false, error: msg, keys: [] }
+    }
+    const data = body?.data || body
+    const keys = Array.isArray(data?.keys) ? data.keys : []
+    return { ok: true, keys }
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err), keys: [] }
+  }
 })
 
 ipcMain.handle('one-click:vendors', async (_e, clientId) => {

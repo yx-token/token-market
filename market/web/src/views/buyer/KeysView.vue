@@ -308,6 +308,12 @@ async function remove(k: BuyerKey) {
   if (await run(() => buyer.deleteKey(k.id), '已删除')) keys.load()
 }
 
+type KeyRole = 'pool' | 'merchant' | 'mixed' | 'unknown'
+type KeyFilter = 'all' | KeyRole
+
+const keyFilter = ref<KeyFilter>('all')
+const moreOpen = reactive<Record<number, boolean>>({})
+
 /** 买家侧展示用：优先市场标题，否则去掉 tm-pool- 前缀；路由仍用内部 name。 */
 function poolLabel(name: string) {
   const p = pools.value.find((x) => x.name === name)
@@ -317,16 +323,25 @@ function poolLabel(name: string) {
   return p?.platform === 'composite' ? `${base} · 平台保障池` : `${base} · 平台保障`
 }
 
+function listingOf(listingId?: number) {
+  return listings.value.find((x) => x.listing_id === listingId)
+}
+
+function listingTitleOnly(listingId?: number) {
+  const l = listingOf(listingId)
+  if (!l) return '卖家挂单'
+  return String(l.title || '').trim() || label('platform', l.platform).text
+}
+
 function listingHopLabel(listingId?: number) {
-  const l = listings.value.find((x) => x.listing_id === listingId)
+  const l = listingOf(listingId)
   if (!l) return '卖家挂单'
   const seller = String(l.seller_account || '').trim() || '卖家'
-  const title = String(l.title || '').trim() || label('platform', l.platform).text
-  return `${seller} · ${title}`
+  return `${seller} · ${listingTitleOnly(listingId)}`
 }
 
 function hopText(h: { listing_id?: number; pool?: string }) {
-  if (h.pool) return `默认分组 ${poolLabel(h.pool)}`
+  if (h.pool) return poolLabel(h.pool)
   return listingHopLabel(h.listing_id)
 }
 
@@ -341,18 +356,84 @@ function scrubLegacyIds(name: string) {
     .trim()
 }
 
-/** 列表标题：有挂单信息时用账号+标题，否则清洗旧名称。 */
-function keyDisplayName(k: BuyerKey) {
+function keyRole(k: BuyerKey): KeyRole {
   const hops = k.hops ?? []
+  if (!hops.length) return k.route_type === 'default' ? 'pool' : 'unknown'
+  const hasPool = hops.some((h) => !!h.pool)
+  const hasListing = hops.some((h) => !!h.listing_id)
+  if (hasPool && hasListing) return 'mixed'
+  if (hasPool) return 'pool'
+  if (hasListing) return 'merchant'
+  return 'unknown'
+}
+
+function keyRoleLabel(role: KeyRole) {
+  return ({ pool: '保障池', merchant: '商家挂单', mixed: '混合路由', unknown: '未分类' } as const)[role]
+}
+
+function keyRoleHint(k: BuyerKey) {
+  switch (keyRole(k)) {
+    case 'pool':
+      return '日常调用 · 平台账号'
+    case 'merchant':
+      return '指定挂单白名单模型'
+    case 'mixed':
+      return '按跳顺序 · 挂单优先兜底池'
+    default:
+      return '查看路由确认去向'
+  }
+}
+
+/** 卡片主标题：突出职责，不重复堆路由原文。 */
+function keyTitle(k: BuyerKey) {
+  const hops = k.hops ?? []
+  const role = keyRole(k)
+  if (role === 'pool' && hops.length === 1 && hops[0]?.pool) return poolLabel(hops[0].pool)
+  if (role === 'merchant' && hops.length === 1 && hops[0]?.listing_id) {
+    return listingTitleOnly(hops[0].listing_id)
+  }
   if (hops.length) {
-    const parts = hops.map((h) => hopText(h))
-    const resolved = hops.some(
-      (h) => h.pool || listings.value.some((l) => l.listing_id === h.listing_id),
-    )
-    if (resolved) return parts.join(' → ')
+    const resolved = hops.some((h) => h.pool || listingOf(h.listing_id))
+    if (resolved) {
+      return hops
+        .map((h) => (h.pool ? poolLabel(h.pool) : listingTitleOnly(h.listing_id)))
+        .join(' → ')
+    }
   }
   return scrubLegacyIds(k.name) || k.name
 }
+
+/** 确认框 / 弹窗仍用可读全名。 */
+function keyDisplayName(k: BuyerKey) {
+  return keyTitle(k)
+}
+
+function keyPlatformText(k: BuyerKey) {
+  const plat = k.platform || ''
+  if (!plat) return ''
+  return label('platform', plat).text
+}
+
+function keySellerLine(k: BuyerKey) {
+  if (keyRole(k) !== 'merchant') return ''
+  const hop = (k.hops ?? []).find((h) => h.listing_id)
+  if (!hop?.listing_id) return ''
+  const l = listingOf(hop.listing_id)
+  return String(l?.seller_account || '').trim()
+}
+
+const filteredKeys = computed(() => {
+  const list = keys.data.value ?? []
+  if (keyFilter.value === 'all') return list
+  return list.filter((k) => keyRole(k) === keyFilter.value)
+})
+
+const keyFilterCounts = computed(() => {
+  const list = keys.data.value ?? []
+  const counts = { all: list.length, pool: 0, merchant: 0, mixed: 0, unknown: 0 }
+  for (const k of list) counts[keyRole(k)] += 1
+  return counts
+})
 
 function packForKey(keyId: number): QuotaPack | undefined {
   return (packs.data.value ?? []).find((p) => p.buyer_key_id === keyId && (p.status === 'active' || p.status === 'depleted'))
@@ -436,7 +517,7 @@ async function openUseKey(k: BuyerKey) {
   useKeyTarget.value = {
     key: plain,
     platform: revealed[k.id]?.platform || k.platform || '',
-    name: keyDisplayName(k),
+    name: `${keyRoleLabel(keyRole(k))} · ${keyTitle(k)}`,
     models: modelsForKey(k),
   }
   useKeyOpen.value = true
@@ -524,10 +605,12 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
 
 <template>
   <div>
-    <PageHeader title="API Key" description="先在市场把商家加入清单，再选择清单内的挂单创建 Key。挂单按排列顺序优先调用，也可添加平台默认分组兜底。订阅套餐从期内额度扣；购买与充值不可退款。">
-      <RouterLink to="/buyer/merchants" class="xm-btn xm-btn-ghost">商家清单</RouterLink>
-      <button type="button" class="xm-btn xm-btn-primary" data-guide="keys-create" @click="openCreate">创建 Key</button>
-    </PageHeader>
+    <div class="xm-keys-head">
+      <PageHeader title="API Key" description="日常用保障池；指定卖家模型再建商家挂单 Key。">
+        <RouterLink to="/buyer/merchants" class="xm-btn xm-btn-ghost">商家清单</RouterLink>
+        <button type="button" class="xm-btn xm-btn-primary" data-guide="keys-create" @click="openCreate">创建 Key</button>
+      </PageHeader>
+    </div>
 
     <div v-if="(packs.data.value ?? []).length" class="xm-pack-list">
       <h2>我的订阅套餐</h2>
@@ -539,40 +622,106 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
       </div>
     </div>
 
-    <div class="xm-edge-box" data-guide="keys-base">
-      <div class="lab">调用地址 · Base URL</div>
+    <div class="xm-keys-toolbar" data-guide="keys-base">
+      <span class="lab">Base URL</span>
       <code>{{ baseURL }}</code>
-      <p>兼容官方协议。把 SDK Base URL 换成上面地址，Key 换成下方创建的 Key。失败不计费；余额不足时请求会被拒绝。</p>
-      <button type="button" class="xm-btn xm-btn-sm xm-btn-primary" style="margin-top:12px" @click="copy(baseURL)">复制地址</button>
-    </div>
-
-    <div class="xm-yellow-callout">
-      店铺活动包自动抵扣已有 Key 的适用调用，额度不足的部分扣平台余额。订阅套餐购买会账面预付套餐价；调用从期内额度扣，未用完不可退款。
+      <button type="button" class="xm-btn xm-btn-sm xm-btn-primary" @click="copy(baseURL)">复制</button>
+      <span class="tip">SDK 换成此地址；Claude Code / 通用 → 保障池；指定挂单模型 → 商家挂单</span>
     </div>
 
     <div v-if="keys.loading.value && !keys.data.value?.length" class="py-10 text-center text-[#888]">加载中…</div>
     <div v-else-if="!keys.data.value?.length" class="xm-key-card py-10 text-center text-[#888]">还没有 Key，先创建一个或去市场选用闲置TOKEN。</div>
-    <div v-else class="xm-card-list">
-      <div
-        v-for="(k, ki) in keys.data.value ?? []"
-        :key="k.id"
-        class="xm-key-card"
-        :data-guide="ki === 0 ? 'keys-card' : undefined"
-      >
-        <div class="xm-key-top">
-          <span class="name" :title="k.name">{{ keyDisplayName(k) }}</span>
-          <span class="prefix">{{ k.key_prefix }}…</span>
-          <span class="xm-tag" :class="k.status === 'active' ? 'on' : 'off'">{{ k.status === 'active' ? '使用中' : k.status }}</span>
-          <span v-if="packForKey(k.id)" class="xm-tag pack">订阅套餐</span>
-          <span v-if="k.limit_blocked_until" class="xm-tag warn">已限额</span>
-          <div class="xm-key-actions">
-            <button
-              type="button"
-              class="xm-btn xm-btn-primary xm-btn-sm"
-              :data-guide="ki === 0 ? 'keys-use' : undefined"
-              :disabled="revealing === k.id || k.recoverable === false"
-              @click="openUseKey(k)"
-            >使用密钥</button>
+    <template v-else>
+      <div class="xm-key-filters" role="tablist" aria-label="按职责筛选">
+        <button
+          v-for="f in ([
+            { id: 'all', label: '全部' },
+            { id: 'pool', label: '保障池' },
+            { id: 'merchant', label: '商家挂单' },
+            { id: 'mixed', label: '混合路由' },
+          ] as const)"
+          :key="f.id"
+          type="button"
+          role="tab"
+          class="xm-key-filter"
+          :class="{ on: keyFilter === f.id }"
+          :aria-selected="keyFilter === f.id"
+          @click="keyFilter = f.id"
+        >
+          {{ f.label }}
+          <span class="n">{{ keyFilterCounts[f.id] }}</span>
+        </button>
+      </div>
+
+      <div v-if="!filteredKeys.length" class="xm-key-card py-8 text-center text-[#888]">当前筛选下没有 Key。</div>
+      <div v-else class="xm-card-list xm-key-list">
+        <article
+          v-for="(k, ki) in filteredKeys"
+          :key="k.id"
+          class="xm-key-card xm-key-card--role xm-key-card--compact"
+          :class="`is-${keyRole(k)}`"
+          :data-guide="ki === 0 ? 'keys-card' : undefined"
+        >
+          <div class="xm-key-row">
+            <div class="xm-key-main">
+              <div class="xm-key-badges">
+                <span class="xm-tag" :class="`role-${keyRole(k)}`">{{ keyRoleLabel(keyRole(k)) }}</span>
+                <span v-if="keyPlatformText(k)" class="xm-tag plat">{{ keyPlatformText(k) }}</span>
+                <span class="xm-tag" :class="k.status === 'active' ? 'on' : 'off'">{{ k.status === 'active' ? '使用中' : k.status }}</span>
+                <span v-if="packForKey(k.id)" class="xm-tag pack">订阅套餐</span>
+                <span v-if="k.limit_blocked_until" class="xm-tag warn">已限额</span>
+              </div>
+              <div class="xm-key-titleline">
+                <h3 class="xm-key-title" :title="k.name">{{ keyTitle(k) }}</h3>
+                <span class="xm-key-duty">{{ keyRoleHint(k) }}</span>
+                <span v-if="keySellerLine(k)" class="xm-key-seller">· {{ keySellerLine(k) }}</span>
+              </div>
+              <div class="xm-key-sub">
+                <span class="prefix">{{ k.key_prefix }}…</span>
+                <span v-if="packForKey(k.id)" class="xm-key-quota">
+                  已用 ¥{{ (packForKey(k.id)!.face_value - packForKey(k.id)!.remaining).toFixed(2) }}
+                  / ¥{{ packForKey(k.id)!.face_value.toFixed(0) }}
+                </span>
+                <span v-else-if="k.limits.quota_cny" class="xm-key-quota">额度 {{ money(k.limits.quota_cny) }}</span>
+                <span v-if="k.limits.rate_limit_5h_cny" class="xm-key-quota">5h {{ money(k.limits.rate_limit_5h_cny) }}</span>
+                <span v-if="k.limit_blocked_until" class="xm-key-quota warn">限至 {{ dateTime(k.limit_blocked_until) }}</span>
+                <span class="xm-key-time">{{ dateTime(k.created_at) }}</span>
+              </div>
+            </div>
+
+            <div class="xm-key-mid" aria-label="调用路由">
+              <div class="xm-hops">
+                <template v-for="(h, i) in k.hops ?? []" :key="h.position">
+                  <span v-if="i > 0" class="xm-arrow">→</span>
+                  <span class="xm-hop" :class="{ pool: !!h.pool, listing: !!h.listing_id }">
+                    <span class="kind">{{ h.pool ? '池' : '单' }}</span>
+                    <span class="txt">{{ hopText(h) }}<template v-if="packForKey(k.id) && i === 0"> · 剩¥{{ packForKey(k.id)!.remaining.toFixed(2) }}</template></span>
+                    <span v-if="h.state === 'skipped'" class="xm-tag warn" title="已移出商家清单或挂单暂不可用，不参与当前调用">已跳过</span>
+                    <span v-else-if="h.state === 'provisioning'" class="xm-tag warn">开通中</span>
+                  </span>
+                </template>
+                <span v-if="!(k.hops ?? []).length" class="xm-key-route-empty">未配置跳点</span>
+              </div>
+            </div>
+
+            <div class="xm-key-actions">
+              <button
+                type="button"
+                class="xm-btn xm-btn-primary xm-btn-sm"
+                :data-guide="ki === 0 ? 'keys-use' : undefined"
+                :disabled="revealing === k.id || k.recoverable === false"
+                @click="openUseKey(k)"
+              >使用密钥</button>
+              <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" :disabled="revealing === k.id" @click="copyKey(k)">
+                {{ keyPlain(k) ? '复制 Key' : '查看并复制' }}
+              </button>
+              <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" :aria-expanded="!!moreOpen[k.id]" @click="moreOpen[k.id] = !moreOpen[k.id]">
+                {{ moreOpen[k.id] ? '收起' : '更多' }}
+              </button>
+            </div>
+          </div>
+
+          <div v-if="moreOpen[k.id]" class="xm-key-more">
             <button
               type="button"
               class="xm-btn xm-btn-ghost xm-btn-sm"
@@ -585,52 +734,29 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
               class="xm-btn xm-btn-ghost xm-btn-sm"
               :to="{ path: '/buyer/client-import', query: { key: String(k.id) } }"
             >更多客户端</RouterLink>
-            <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" :disabled="revealing === k.id" @click="copyKey(k)">
-              {{ keyPlain(k) ? '复制 Key' : '查看并复制' }}
-            </button>
-            <button v-if="keyPlain(k)" type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="hide(k)">隐藏</button>
+            <button v-if="keyPlain(k)" type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="hide(k)">隐藏明文</button>
             <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="openEdit(k)">编辑</button>
             <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" :disabled="busy || k.status === 'provisioning'" @click="toggle(k)">
               {{ k.status === 'active' ? '停用' : '启用' }}
             </button>
             <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm xm-btn-danger" :disabled="busy" @click="remove(k)">删除</button>
           </div>
-        </div>
-        <div class="xm-hops">
-          <template v-for="(h, i) in k.hops ?? []" :key="h.position">
-            <span v-if="i > 0" class="xm-arrow">→</span>
-            <span class="xm-hop">
-              <span class="pos">{{ String(h.position).padStart(2, '0') }}</span>
-              <span class="txt">{{ hopText(h) }}<template v-if="packForKey(k.id) && i === 0"> · 剩余 ¥{{ packForKey(k.id)!.remaining.toFixed(2) }}</template></span>
-              <span v-if="h.state === 'skipped'" class="xm-tag warn" title="已移出商家清单或挂单暂不可用，不参与当前调用">已跳过</span>
-              <span v-else-if="h.state === 'provisioning'" class="xm-tag warn">开通中</span>
-            </span>
-          </template>
-        </div>
-        <div v-if="keyPlain(k)" class="xm-key-plain">
-          <code>{{ keyPlain(k) }}</code>
-        </div>
-        <div v-if="keyPlain(k)" class="xm-key-sample">
-          <div class="lab">调用示例 · {{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).label }}</div>
-          <pre class="codeblock">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code }}</pre>
-          <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="copy(sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code)">复制示例</button>
-          <p class="hint">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).note }}</p>
-        </div>
-        <div v-else-if="k.recoverable === false" class="xm-meta">
-          <span>这个 Key 创建较早，平台没有保存明文，无法再次查看；需要明文请新建一个 Key。</span>
-        </div>
-        <div class="xm-meta">
-          <span v-if="packForKey(k.id)">
-            已用 ¥{{ (packForKey(k.id)!.face_value - packForKey(k.id)!.remaining).toFixed(2) }}
-            / 面额 ¥{{ packForKey(k.id)!.face_value.toFixed(0) }}
-          </span>
-          <span v-else-if="k.limits.quota_cny">总额度 {{ money(k.limits.quota_cny) }}</span>
-          <span v-if="k.limits.rate_limit_5h_cny">5h {{ money(k.limits.rate_limit_5h_cny) }}</span>
-          <span v-if="k.limit_blocked_until">限额至 {{ dateTime(k.limit_blocked_until) }}</span>
-          <span>创建于 {{ dateTime(k.created_at) }}</span>
-        </div>
+
+          <div v-if="keyPlain(k)" class="xm-key-plain">
+            <code>{{ keyPlain(k) }}</code>
+          </div>
+          <div v-if="keyPlain(k)" class="xm-key-sample">
+            <div class="lab">调用示例 · {{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).label }}</div>
+            <pre class="codeblock">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code }}</pre>
+            <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="copy(sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).code)">复制示例</button>
+            <p class="hint">{{ sample(k.platform ?? '', keyPlain(k), modelsForKey(k)).note }}</p>
+          </div>
+          <div v-else-if="k.recoverable === false" class="xm-meta">
+            <span>这个 Key 创建较早，平台没有保存明文，无法再次查看；需要明文请新建一个 Key。</span>
+          </div>
+        </article>
       </div>
-    </div>
+    </template>
 
     <ModalDialog v-model:open="showForm" :title="editing ? '编辑 Key' : '创建 Key'" wide>
       <div>

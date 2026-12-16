@@ -67,6 +67,10 @@ let agentsState = { bound: false, hasCredentials: false, agents: [] }
 const vendorSelection = Object.create(null)
 /** @type {Record<string, Array<{platform:string,label:string,default?:boolean}>>} */
 const vendorCache = Object.create(null)
+/** @type {Array<{id:number,name:string,platform:string,role:string,role_label:string,key_prefix:string}>} */
+let helperKeys = []
+/** @type {Record<string, number>} agentId → key_id；0 = 按厂商自动 */
+const keySelection = Object.create(null)
 let modalMode = ''
 let pendingPreflightClient = ''
 let walletTimer = null
@@ -525,15 +529,56 @@ function renderAgents(state) {
     vendorSel.disabled = !isBound || !hasCredentials || !acceptsThirdParty || !hasVendor
     vendorSel.addEventListener('change', () => {
       vendorSelection[a.id] = vendorSel.value
+      keySelection[a.id] = 0
+      renderAgents(agentsState)
     })
     vendorWrap.appendChild(vendorLab)
     vendorWrap.appendChild(vendorSel)
+
+    const keyWrap = document.createElement('label')
+    keyWrap.className = 'agent-vendor agent-key'
+    keyWrap.title = '选用网站「API Key」里的某一把；选自动则按厂商用保障池 Key'
+    const keyLab = document.createElement('span')
+    keyLab.textContent = '选用 Key'
+    const keySel = document.createElement('select')
+    keySel.dataset.keyFor = a.id
+    const plat = String(vendorSelection[a.id] || '').toLowerCase()
+    const matchingKeys = acceptsThirdParty
+      ? helperKeys.filter((k) => {
+          const kp = String(k.platform || '').toLowerCase()
+          return !plat || !kp || kp === plat || kp === 'composite'
+        })
+      : []
+    if (keySelection[a.id] == null) keySelection[a.id] = 0
+    if (keySelection[a.id] > 0 && !matchingKeys.some((k) => Number(k.id) === Number(keySelection[a.id]))) {
+      keySelection[a.id] = 0
+    }
+    const autoOpt = document.createElement('option')
+    autoOpt.value = '0'
+    autoOpt.textContent = matchingKeys.length ? '自动（按厂商）' : '暂无可用 Key'
+    keySel.appendChild(autoOpt)
+    for (const k of matchingKeys) {
+      const opt = document.createElement('option')
+      opt.value = String(k.id)
+      const role = k.role_label || ''
+      const name = k.name || k.key_prefix || `Key ${k.id}`
+      opt.textContent = role ? `${role} · ${name}` : name
+      if (Number(k.id) === Number(keySelection[a.id])) opt.selected = true
+      keySel.appendChild(opt)
+    }
+    if (Number(keySelection[a.id]) === 0) autoOpt.selected = true
+    keySel.disabled = !isBound || !hasCredentials || !acceptsThirdParty || !matchingKeys.length
+    keySel.addEventListener('change', () => {
+      keySelection[a.id] = Number(keySel.value) || 0
+    })
+    keyWrap.appendChild(keyLab)
+    keyWrap.appendChild(keySel)
 
     const setupBtn = document.createElement('button')
     setupBtn.type = 'button'
     setupBtn.className = 'btn btn-accent'
     setupBtn.dataset.action = `setup-agent:${a.id}`
-    setupBtn.textContent = a.installed ? '重新配置' : '一键使用'
+    setupBtn.textContent = a.installed ? '重新配置' : '安装'
     setupBtn.disabled = !isBound || !hasCredentials || !acceptsThirdParty || !hasVendor
     setupBtn.title = !acceptsThirdParty
       ? '此客户端无法配置第三方 API 地址，不能使用闲猫'
@@ -544,8 +589,8 @@ function renderAgents(state) {
           : !hasVendor
             ? '没有对应厂商的保障池，无法取密钥配置'
             : a.installed
-              ? '按上方厂商重新取密钥并写入客户端（不再弹安装检测）'
-              : '自动安装、按厂商取密钥并打开'
+              ? '按上方厂商 / 所选 Key 重新写入客户端'
+              : '自动安装、按厂商或所选 Key 取密钥并打开'
 
     const openBtn = document.createElement('button')
     openBtn.type = 'button'
@@ -557,6 +602,7 @@ function renderAgents(state) {
     openBtn.title = !isBound ? '请先登录闲猫' : a.installed ? '打开客户端' : '尚未安装，点此查看安装提示'
 
     actions.appendChild(vendorWrap)
+    actions.appendChild(keyWrap)
     actions.appendChild(setupBtn)
     actions.appendChild(openBtn)
 
@@ -602,7 +648,9 @@ async function refreshAgents() {
   }
   const state = await window.xianmaoHelper.agents()
   if (state?.hasCredentials) {
-    await loadVendorsForAgents(state.agents || [])
+    await Promise.all([loadVendorsForAgents(state.agents || []), loadHelperKeys()])
+  } else {
+    helperKeys = []
   }
   renderAgents(state)
 }
@@ -612,11 +660,29 @@ async function startSetupAfterPreflight(client) {
   openModal('running', '正在配置')
   statusEl.textContent = '已排队：安装并写入闲猫配置…'
   const platform = vendorSelection[client] || ''
-  const r = await window.xianmaoHelper.setupAgent?.(client, { skipPreflight: true, platform })
+  const keyId = Number(keySelection[client] || 0) || 0
+  const r = await window.xianmaoHelper.setupAgent?.(client, {
+    skipPreflight: true,
+    platform,
+    key_id: keyId,
+  })
   if (!r?.ok) {
     openModal('error', '无法开始')
     errMsg.textContent = r?.error || '无法开始配置'
     setHelpVisible('')
+  }
+}
+
+async function loadHelperKeys() {
+  if (!window.xianmaoHelper?.listKeys) {
+    helperKeys = []
+    return
+  }
+  try {
+    const r = await window.xianmaoHelper.listKeys()
+    helperKeys = r?.ok && Array.isArray(r.keys) ? r.keys : []
+  } catch {
+    helperKeys = []
   }
 }
 

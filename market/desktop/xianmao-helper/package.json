@@ -1,6 +1,6 @@
 {
   "name": "xianmao-helper",
-  "version": "0.1.23",
+  "version": "0.1.24",
   "private": true,
   "author": "闲猫",
   "description": "闲猫助手：处理 xianmao:// 一键使用协议，换票、下载客户端并写入配置",
@@ -17,7 +17,6 @@
   "build": {
     "appId": "com.xianmao.helper",
     "productName": "闲猫助手",
-    "executableName": "XianmaoHelper",
     "directories": {
       "output": "dist"
     },
@@ -50,6 +49,7 @@
       "minimumSystemVersion": "11.0"
     },
     "win": {
+      "executableName": "XianmaoHelper",
       "icon": "build/icon.ico",
       "signAndEditExecutable": false,
       "target": [

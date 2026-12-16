@@ -213,9 +213,79 @@ func (s *Server) helperVendors(w http.ResponseWriter, r *http.Request) error {
 type helperResolveKeyBody struct {
 	Client   string `json:"client"`
 	Platform string `json:"platform"`
+	KeyID    int64  `json:"key_id"` // 可选：指定买家 Key；≤0 仍按厂商自动选用/创建
 }
 
-// POST /api/one-click/helper/resolve-key — 按厂商复用/创建保障池密钥，返回明文供助手写入客户端
+func helperKeyRole(k buyer.BuyerKey) string {
+	hasPool, hasListing := false, false
+	for _, h := range k.Hops {
+		if strings.TrimSpace(h.Pool) != "" {
+			hasPool = true
+		}
+		if h.ListingID > 0 {
+			hasListing = true
+		}
+	}
+	if hasPool && hasListing {
+		return "mixed"
+	}
+	if hasPool || k.RouteType == "default" {
+		return "pool"
+	}
+	if hasListing {
+		return "merchant"
+	}
+	return "unknown"
+}
+
+func helperKeyRoleLabel(role string) string {
+	switch role {
+	case "pool":
+		return "保障池"
+	case "merchant":
+		return "商家挂单"
+	case "mixed":
+		return "混合路由"
+	default:
+		return "未分类"
+	}
+}
+
+// GET /api/one-click/helper/keys — 助手列出可切换的买家 Key（使用中且可再取明文）
+func (s *Server) helperListKeys(w http.ResponseWriter, r *http.Request) error {
+	if s.Keys == nil {
+		return httpx.BadRequest("ONECLICK_UNAVAILABLE", "one-click helper is not configured")
+	}
+	userID, _, err := s.helperUserFromKey(r)
+	if err != nil {
+		return err
+	}
+	keys, err := s.Keys.List(r.Context(), userID)
+	if err != nil {
+		return err
+	}
+	out := make([]map[string]any, 0, len(keys))
+	for i := range keys {
+		k := keys[i]
+		if k.Status != "active" || !k.Recoverable {
+			continue
+		}
+		role := helperKeyRole(k)
+		out = append(out, map[string]any{
+			"id":         k.ID,
+			"name":       k.Name,
+			"key_prefix": k.KeyPrefix,
+			"platform":   k.Platform,
+			"role":       role,
+			"role_label": helperKeyRoleLabel(role),
+			"route_type": k.RouteType,
+		})
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	return ok(w, map[string]any{"keys": out})
+}
+
+// POST /api/one-click/helper/resolve-key — 按厂商复用/创建保障池密钥，或指定 key_id；返回明文供助手写入客户端
 func (s *Server) helperResolveKey(w http.ResponseWriter, r *http.Request) error {
 	if s.Keys == nil || s.OneClick == nil {
 		return httpx.BadRequest("ONECLICK_UNAVAILABLE", "one-click helper is not configured")
@@ -233,9 +303,29 @@ func (s *Server) helperResolveKey(w http.ResponseWriter, r *http.Request) error 
 		return err
 	}
 	client := strings.TrimSpace(strings.ToLower(in.Client))
-	k, err := s.Keys.ResolveOrCreateOneClickKey(r.Context(), userID, client, platform)
-	if err != nil {
-		return err
+	var k *buyer.BuyerKey
+	if in.KeyID > 0 {
+		detail, err := s.Keys.Get(r.Context(), userID, in.KeyID)
+		if err != nil {
+			return err
+		}
+		if detail.Status != "active" || !detail.Recoverable {
+			return httpx.BadRequest("KEY_UNAVAILABLE", "所选 Key 不可用或无法再次查看明文，请换一把或选自动")
+		}
+		keyPlat := strings.TrimSpace(strings.ToLower(detail.Platform))
+		if keyPlat != "" && keyPlat != platform && keyPlat != "composite" {
+			return httpx.BadRequest(
+				"KEY_PLATFORM_MISMATCH",
+				"所选 Key 是 "+detail.Platform+"，与当前客户端厂商 "+platform+" 不匹配，请换 Key 或改厂商",
+			)
+		}
+		k = detail
+	} else {
+		created, err := s.Keys.ResolveOrCreateOneClickKey(r.Context(), userID, client, platform)
+		if err != nil {
+			return err
+		}
+		k = created
 	}
 	plain, err := s.Keys.Secret(r.Context(), userID, k.ID)
 	if err != nil {
@@ -268,6 +358,8 @@ func (s *Server) helperResolveKey(w http.ResponseWriter, r *http.Request) error 
 		"user_id":        userID,
 		"account":        account,
 		"helper_session": session,
+		"role":           helperKeyRole(*detail),
+		"role_label":     helperKeyRoleLabel(helperKeyRole(*detail)),
 	})
 }
 

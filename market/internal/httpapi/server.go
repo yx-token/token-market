@@ -306,6 +306,7 @@ func (s *Server) buildHandler(opts handlerOpts) http.Handler {
 		{"POST /api/one-click/helper/events", s.recordHelperEvent},
 		{"GET /api/one-click/helper/status", s.statusOneClickHelper},
 		{"GET /api/one-click/helper/wallet", s.helperWallet},
+		{"GET /api/one-click/helper/keys", s.helperListKeys},
 		{"GET /api/one-click/helper/vendors", s.helperVendors},
 		{"POST /api/one-click/helper/resolve-key", s.helperResolveKey},
 		{"GET /api/one-click/helper/recharge/options", s.helperRechargeOptions},

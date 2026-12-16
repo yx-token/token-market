@@ -50,8 +50,14 @@ const osLabel = computed(() => {
   return 'macOS'
 })
 
-/** macOS 门禁会把未公证包装成「已损坏」；先解压 zip，再清隔离（免 sudo） */
-const MAC_QUARANTINE_CMD = 'xattr -cr ~/Downloads/闲猫助手.app'
+/**
+ * macOS 门禁会把未公证包装成「已损坏」。
+ * 命令兼容「闲猫助手.app」与旧包「XianmaoHelper.app」，零基础只需复制回车，不用改路径。
+ */
+const MAC_QUARANTINE_CMD =
+  'xattr -cr ~/Downloads/闲猫助手.app ~/Downloads/XianmaoHelper.app 2>/dev/null; open ~/Downloads/闲猫助手.app 2>/dev/null || open ~/Downloads/XianmaoHelper.app'
+const MAC_QUARANTINE_CMD_APPS =
+  'xattr -cr "/Applications/闲猫助手.app" "/Applications/XianmaoHelper.app" 2>/dev/null'
 const showMacGatekeeperTip = computed(
   () => os.value === 'macos' && (phase.value === 'guide' || phase.value === 'download'),
 )
@@ -329,8 +335,7 @@ onBeforeUnmount(() => {
       <div v-if="showMacGatekeeperTip" class="oc-mac-tip" role="note">
         <p class="oc-mac-tip-title">Mac 若提示「已损坏，无法打开」</p>
         <p class="oc-mac-tip-desc">
-          先解压下载的 <code>xianmao-helper-macos.zip</code>，再打开「终端」粘贴下面命令回车，然后双击
-          <code>闲猫助手.app</code>：
+          先解压下载的 <code>闲猫助手.zip</code>，打开「终端」，点复制 → 粘贴 → 回车（不用改任何字）：
         </p>
         <div class="oc-mac-cmd-row">
           <code class="oc-mac-cmd">{{ MAC_QUARANTINE_CMD }}</code>
@@ -339,8 +344,8 @@ onBeforeUnmount(() => {
           </button>
         </div>
         <p class="oc-mac-tip-desc oc-mac-tip-muted">
-          若已拖到「应用程序」，把路径改成
-          <code>xattr -cr "/Applications/闲猫助手.app"</code>
+          若已拖到「应用程序」文件夹，改用：
+          <code>{{ MAC_QUARANTINE_CMD_APPS }}</code>
         </p>
       </div>
 
