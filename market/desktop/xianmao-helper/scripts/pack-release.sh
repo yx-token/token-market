@@ -17,6 +17,14 @@ fi
 OS_LIST="${1:-mac,win}"
 mkdir -p dist
 
+# 供站点 /api/one-click/helper/latest 读取；镜像与 Release 附件一并带上
+HELPER_VERSION="$(node -p "require('./package.json').version" 2>/dev/null || true)"
+if [[ -z "$HELPER_VERSION" ]]; then
+  HELPER_VERSION="$(python3 -c "import json;print(json.load(open('package.json'))['version'])" 2>/dev/null || echo "0.0.0")"
+fi
+printf '%s\n' "{\"version\":\"${HELPER_VERSION}\",\"name\":\"闲猫助手\",\"built_at\":\"$(date -u +%Y-%m-%dT%H:%M:%SZ)\"}" > dist/helper-version.json
+echo "[pack] helper version ${HELPER_VERSION} -> dist/helper-version.json"
+
 is_windows_host() {
   case "$(uname -s 2>/dev/null || true)" in
     MINGW*|MSYS*|CYGWIN*) return 0 ;;
@@ -159,4 +167,4 @@ for item in "${items[@]}"; do
 done
 
 echo "[pack] done"
-ls -lah dist/xianmao-helper-* 2>/dev/null || true
+ls -lah dist/helper-version.json dist/xianmao-helper-* 2>/dev/null || true

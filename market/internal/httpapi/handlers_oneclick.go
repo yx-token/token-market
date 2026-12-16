@@ -135,7 +135,9 @@ func (s *Server) exchangeOneClickTicket(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) oneClickHelperManifest(w http.ResponseWriter, r *http.Request) error {
-	return ok(w, buyer.HelperManifest("0.1.0"))
+	ver := readHelperPublishedVersion(helperDesktopDir())
+	w.Header().Set("Cache-Control", "no-store")
+	return ok(w, buyer.HelperManifest(ver))
 }
 
 func extractHelperAPIKey(r *http.Request) string {

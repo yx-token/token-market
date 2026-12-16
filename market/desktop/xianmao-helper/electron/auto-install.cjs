@@ -1064,6 +1064,74 @@ function openInstalledApp(appPath) {
   }
 }
 
+/** 从 .app 路径 / exe 路径推应用显示名，供 AppleScript quit。 */
+function macAppProcessName(appPath) {
+  const raw = String(appPath || '').trim()
+  if (!raw) return ''
+  const base = path.basename(raw).replace(/\.app$/i, '')
+  return base
+}
+
+/**
+ * 换 Key / 重新配置后：先退出再打开，避免旧进程继续用内存里的旧会话配置。
+ * @param {string} appPath openInstalledApp 能接受的路径
+ * @param {{ quitNames?: string[] }} [opts] 额外要 quit 的进程名（macOS）
+ * @returns {{ opened: boolean, restarted: boolean }}
+ */
+function restartInstalledApp(appPath, opts = {}) {
+  if (!appPath) return { opened: false, restarted: false }
+  let restarted = false
+  try {
+    if (isMac()) {
+      const names = new Set(
+        [...(opts.quitNames || []), macAppProcessName(appPath)].map((n) => String(n || '').trim()).filter(Boolean),
+      )
+      for (const name of names) {
+        try {
+          spawnSync('osascript', ['-e', `tell application ${JSON.stringify(name)} to quit`], {
+            encoding: 'utf8',
+            timeout: 12000,
+            stdio: 'ignore',
+          })
+          restarted = true
+        } catch {
+          /* ignore */
+        }
+      }
+      // 给进程收尾一点时间；失败也不阻断随后 open
+      try {
+        spawnSync('sleep', ['1.2'], { stdio: 'ignore', timeout: 3000 })
+      } catch {
+        /* ignore */
+      }
+    } else if (isWin()) {
+      const exe = path.basename(String(resolveLaunchableApp(appPath) || appPath))
+      if (/\.exe$/i.test(exe)) {
+        spawnSync('taskkill', ['/IM', exe, '/F', '/T'], {
+          encoding: 'utf8',
+          windowsHide: true,
+          timeout: 10000,
+          stdio: 'ignore',
+        })
+        restarted = true
+        try {
+          spawnSync(process.env.ComSpec || 'cmd.exe', ['/c', 'timeout /t 1 /nobreak >nul'], {
+            stdio: 'ignore',
+            windowsHide: true,
+            timeout: 4000,
+          })
+        } catch {
+          /* ignore */
+        }
+      }
+    }
+  } catch {
+    /* ignore — 仍尝试打开 */
+  }
+  const opened = openInstalledApp(appPath)
+  return { opened, restarted }
+}
+
 /** 后台拉起进程（不弹 Terminal），适合 Web UI 类 Agent。 */
 function spawnDetached(bin, args = [], opts = {}) {
   if (!bin) return false
@@ -2295,6 +2363,7 @@ module.exports = {
   chatGPTDesktopUrl,
   chatGPTDesktopDmgUrl: chatGPTDesktopUrl, // 兼容旧名
   openInstalledApp,
+  restartInstalledApp,
   openCLIInTerminal,
   spawnDetached,
   waitHttpOk,

@@ -414,6 +414,16 @@
   color: #888;
   white-space: nowrap;
 }
+.xm-market .xm-key-route-sum {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.3;
+  color: #999;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .xm-market .xm-key-seller {
   margin: 0;
   font-size: 12px;

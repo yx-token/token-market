@@ -39,6 +39,14 @@ xianmao://one-click?ticket=...&client=codex&os=macos&api=http://127.0.0.1:8080
 
 `ticket` 由已登录买家调用 `POST /api/buyer/one-click/tickets` 签发；助手调用 `POST /api/one-click/exchange` 一次性换取密钥（协议里从不带 Key）。
 
+## 版本与自更新
+
+`package.json` 的 `version` 即助手版本（安装包内 `app.getVersion()`）。打包时写入 `dist/helper-version.json`，站点：
+
+- `GET /api/one-click/helper` 与 `GET /api/one-click/helper/latest` → `{ version, downloads }`
+
+正式安装包标题旁显示版本，可「检查更新」：有新版本则一键下载替换 App，**保留**登录与绑定（`Application Support/闲猫助手`），无需重装各 Agent。
+
 ## 打包（上线下载）
 
 ```bash
@@ -52,6 +60,7 @@ npm run dist:win
 
 产物（下载 API 认这些稳定文件名）：
 
+- `dist/helper-version.json`（版本清单，随镜像 / Release 附件）
 - `dist/xianmao-helper-macos.zip`
 - `dist/xianmao-helper-windows-setup.exe`（Windows 安装包；请在 Windows 本机 / CI `windows-latest` 打包）
 - `dist/xianmao-helper-windows-x64.zip`（可选便携包）
@@ -61,6 +70,7 @@ npm run dist:win
 
 站点接口：
 
+- `GET /api/one-click/helper/latest`
 - `GET /api/one-click/helper/download/macos`
 - `GET /api/one-click/helper/download/windows`
 - `GET /api/one-click/helper/download/linux`

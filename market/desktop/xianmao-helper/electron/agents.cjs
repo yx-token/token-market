@@ -109,6 +109,12 @@ function cliGuideFor(clientId) {
 /** 图形端配完后的操作提示（不会自动切模型的客户端） */
 function guiGuideFor(clientId) {
   const map = {
+    codex: [
+      '助手已尽量重启 ChatGPT / Codex；若仍开着，请完全退出后再打开',
+      '必须新开一条对话（旧会话不会换 Key / 模型）',
+      '在新对话里选用保障池支持的模型，不要沿用旧会话里的模型名',
+      '若在 Cursor 里用 Codex：重载窗口或新开 Agent 对话后再试',
+    ],
     workbuddy: [
       '请先完全退出 WorkBuddy（托盘也退出）再打开',
       '点对话底部「快速 / Fast」打开模型列表',

@@ -13,7 +13,7 @@
         <div class="brand">
           <img class="logo" src="./assets/xianmao-logo.svg" width="48" height="41" alt="闲猫" />
           <div>
-            <h1>闲猫助手</h1>
+            <h1>闲猫助手 <span class="ver" id="appVersion" title="当前版本">—</span></h1>
             <p class="tag">选软件 → 一键装好并连上闲猫</p>
           </div>
         </div>
@@ -23,6 +23,8 @@
             <span class="wallet-balance" id="walletBalance">余额 —</span>
             <button type="button" class="btn btn-accent btn-tiny" id="rechargeBtn" data-action="open-recharge">充值</button>
           </div>
+          <button type="button" class="btn btn-tiny" id="checkUpdateBtn" data-action="check-update" title="检查闲猫助手新版本">检查更新</button>
+          <button type="button" class="btn btn-accent btn-tiny hidden" id="applyUpdateBtn" data-action="apply-update">立即更新</button>
           <button type="button" class="btn btn-primary" id="loginBtn" data-action="open-login">浏览器登录</button>
           <button type="button" class="btn" id="cancelLoginBtn" data-action="cancel-login" hidden>取消授权</button>
           <button type="button" class="btn" id="logoutBtn" data-action="logout-account" hidden>退出</button>

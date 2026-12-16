@@ -87,4 +87,18 @@ contextBridge.exposeInMainWorld('xianmaoHelper', {
   opLogRecent(limit) {
     return ipcRenderer.invoke('one-click:op-log-recent', limit)
   },
+  appInfo() {
+    return ipcRenderer.invoke('one-click:app-info')
+  },
+  checkUpdate() {
+    return ipcRenderer.invoke('one-click:check-update')
+  },
+  applyUpdate() {
+    return ipcRenderer.invoke('one-click:apply-update')
+  },
+  onUpdateProgress(cb) {
+    const handler = (_event, payload) => cb(payload)
+    ipcRenderer.on('one-click:update-progress', handler)
+    return () => ipcRenderer.removeListener('one-click:update-progress', handler)
+  },
 })

@@ -302,6 +302,7 @@ func (s *Server) buildHandler(opts handlerOpts) http.Handler {
 		{"GET /api/market/sellers/{id}/rating", s.marketSellerRating},
 		{"GET /api/market/sellers/{id}/reviews", s.marketSellerReviews},
 		{"GET /api/one-click/helper", s.oneClickHelperManifest},
+		{"GET /api/one-click/helper/latest", s.oneClickHelperManifest},
 		{"GET /api/one-click/helper/download/{os}", s.downloadOneClickHelper},
 		{"POST /api/one-click/helper/events", s.recordHelperEvent},
 		{"GET /api/one-click/helper/status", s.statusOneClickHelper},

@@ -537,7 +537,7 @@ function renderAgents(state) {
 
     const keyWrap = document.createElement('label')
     keyWrap.className = 'agent-vendor agent-key'
-    keyWrap.title = '选用网站「API Key」里的某一把；选自动则按厂商用保障池 Key'
+    keyWrap.title = '显示网站里给 Key 起的自定义名称；到「API Key」页可重命名'
     const keyLab = document.createElement('span')
     keyLab.textContent = '选用 Key'
     const keySel = document.createElement('select')
@@ -561,8 +561,10 @@ function renderAgents(state) {
       const opt = document.createElement('option')
       opt.value = String(k.id)
       const role = k.role_label || ''
-      const name = k.name || k.key_prefix || `Key ${k.id}`
-      opt.textContent = role ? `${role} · ${name}` : name
+      const name = String(k.name || '').trim() || k.key_prefix || `Key ${k.id}`
+      const prefix = k.key_prefix ? `${k.key_prefix}…` : ''
+      // 自命名在前，角色 / 前缀在后，方便辨认
+      opt.textContent = [name, role, prefix].filter(Boolean).join(' · ')
       if (Number(k.id) === Number(keySelection[a.id])) opt.selected = true
       keySel.appendChild(opt)
     }
@@ -1070,6 +1072,14 @@ async function onAction(action) {
     await refreshAgents()
     return
   }
+  if (action === 'check-update') {
+    await runCheckUpdate({ interactive: true })
+    return
+  }
+  if (action === 'apply-update') {
+    await runApplyUpdate()
+    return
+  }
   if (action === 'preflight-continue') {
     const client = pendingPreflightClient
     if (!client) return
@@ -1276,19 +1286,23 @@ if (window.xianmaoHelper) {
     if (payload.step) setStep(payload.step, 'done')
     const isCliDone = payload.openedKind === 'cli' || payload.openMode === 'cli'
     const guideSteps = Array.isArray(payload.cliGuide) ? payload.cliGuide.filter(Boolean) : []
-    openModal('done', isCliDone ? '终端已就绪' : '完成')
+    openModal('done', isCliDone ? '终端已就绪' : payload.sessionRefreshNeeded ? '请新开会话' : '完成')
     doneMsg.textContent =
       payload.message || (isCliDone ? '已配好，请看黑色终端窗口' : '搞定了，已经配好闲猫。')
     if (doneHint) {
       doneHint.textContent = isCliDone
         ? '这是终端版：没有图形窗口，按下面步骤用即可。'
-        : guideSteps.length
-          ? '配置已写入，还需在客户端里选一次模型：'
-          : payload.openedKind
-            ? '客户端应该已经打开。如果没有，点下方再打开一次。'
-            : lastHelpUrl
-              ? '还差一步，点「打开安装说明」继续。'
-              : '如果客户端没打开，点下方按钮。'
+        : payload.sessionRefreshNeeded
+          ? payload.restartedApp
+            ? '旧对话不会换 Key。请在客户端里新开一条对话再提问；下面是补充步骤：'
+            : '旧对话不会换 Key。请完全退出客户端后重开，并新开一条对话；下面是补充步骤：'
+          : guideSteps.length
+            ? '配置已写入，还需在客户端里选一次模型：'
+            : payload.openedKind
+              ? '客户端应该已经打开。如果没有，点下方再打开一次。'
+              : lastHelpUrl
+                ? '还差一步，点「打开安装说明」继续。'
+                : '如果客户端没打开，点下方按钮。'
     }
     renderDoneGuide(guideSteps.length ? guideSteps : null)
     renderDonePrimary(lastClient || payload.client || '', { cli: isCliDone })
@@ -1302,4 +1316,147 @@ if (window.xianmaoHelper) {
   })
 }
 
-void refreshSiteLinks().then(() => refreshAgents())
+let lastUpdateInfo = null
+let updateBusy = false
+
+function setUpdateButtons({ checking = false, available = false, latest = '' } = {}) {
+  const checkBtn = document.getElementById('checkUpdateBtn')
+  const applyBtn = document.getElementById('applyUpdateBtn')
+  if (checkBtn) {
+    checkBtn.disabled = !!checking || updateBusy
+    checkBtn.textContent = checking ? '检查中…' : '检查更新'
+  }
+  if (applyBtn) {
+    if (available) {
+      applyBtn.classList.remove('hidden')
+      applyBtn.disabled = updateBusy
+      applyBtn.textContent = latest ? `更新到 ${latest}` : '立即更新'
+    } else {
+      applyBtn.classList.add('hidden')
+    }
+  }
+}
+
+async function refreshAppVersion() {
+  const el = document.getElementById('appVersion')
+  try {
+    const info = await window.xianmaoHelper?.appInfo?.()
+    if (el) el.textContent = info?.version ? `v${info.version}` : ''
+    return info
+  } catch {
+    if (el) el.textContent = ''
+    return null
+  }
+}
+
+async function runCheckUpdate({ interactive = false } = {}) {
+  setUpdateButtons({ checking: true })
+  try {
+    await refreshSiteLinks()
+    const r = await window.xianmaoHelper?.checkUpdate?.()
+    if (!r?.ok) {
+      if (interactive) {
+        openModal('error', '检查更新失败')
+        errMsg.textContent = r?.error || '无法联系站点'
+        setHelpVisible('')
+      }
+      setUpdateButtons({ available: false })
+      return r
+    }
+    lastUpdateInfo = r
+    if (r.updateAvailable) {
+      setUpdateButtons({ available: true, latest: r.latest })
+      if (interactive) {
+        openModal('done', '发现新版本')
+        doneMsg.textContent = `当前 v${r.current}，最新 v${r.latest}。更新只替换助手程序，登录与客户端配置会保留。`
+        if (doneHint) doneHint.textContent = '点「立即更新」自动下载安装并重启；无需重新下载客户端或重新登录。'
+        renderDoneGuide(null)
+        if (donePrimaryBtn) {
+          donePrimaryBtn.classList.remove('hidden')
+          donePrimaryBtn.dataset.action = 'apply-update'
+          donePrimaryBtn.textContent = `更新到 ${r.latest}`
+        }
+        setHelpVisible('')
+      }
+    } else {
+      setUpdateButtons({ available: false })
+      if (interactive) {
+        openModal('done', '已是最新')
+        doneMsg.textContent = r.latest
+          ? `当前已是最新版 v${r.current}`
+          : `当前 v${r.current}${r.reason ? `（${r.reason}）` : ''}`
+        if (doneHint) doneHint.textContent = '登录状态与客户端配置不受影响。'
+        renderDoneGuide(null)
+        if (donePrimaryBtn) donePrimaryBtn.classList.add('hidden')
+        setHelpVisible('')
+      }
+    }
+    return r
+  } catch (err) {
+    if (interactive) {
+      openModal('error', '检查更新失败')
+      errMsg.textContent = err instanceof Error ? err.message : String(err)
+      setHelpVisible('')
+    }
+    setUpdateButtons({ available: false })
+    return null
+  }
+}
+
+async function runApplyUpdate() {
+  if (updateBusy) return
+  updateBusy = true
+  setUpdateButtons({ checking: false, available: true, latest: lastUpdateInfo?.latest || '' })
+  const checkBtn = document.getElementById('checkUpdateBtn')
+  const applyBtn = document.getElementById('applyUpdateBtn')
+  if (applyBtn) applyBtn.disabled = true
+  if (checkBtn) checkBtn.disabled = true
+  openModal('running', '正在更新')
+  statusEl.textContent = '正在下载新版本…'
+  const stopProgress = window.xianmaoHelper?.onUpdateProgress?.((p) => {
+    if (p?.message) statusEl.textContent = p.message
+  })
+  try {
+    const r = await window.xianmaoHelper?.applyUpdate?.()
+    if (!r?.ok) {
+      openModal('error', '更新失败')
+      errMsg.textContent = r?.error || '安装失败，可稍后重试或到网站重新下载'
+      setHelpVisible(SITE || '')
+      return
+    }
+    if (r.updated && r.relaunching) {
+      openModal('done', '即将重启')
+      doneMsg.textContent = `已下载 v${r.latest || ''}，助手马上重启。登录与配置会保留，无需重装客户端。`
+      if (doneHint) doneHint.textContent = '若未自动打开，请从程序坞或开始菜单再点一次闲猫助手。'
+      renderDoneGuide(null)
+      if (donePrimaryBtn) donePrimaryBtn.classList.add('hidden')
+      setHelpVisible('')
+      return
+    }
+    openModal('done', '无需更新')
+    doneMsg.textContent = '当前已是最新版。'
+    if (doneHint) doneHint.textContent = ''
+    renderDoneGuide(null)
+    if (donePrimaryBtn) donePrimaryBtn.classList.add('hidden')
+  } catch (err) {
+    openModal('error', '更新失败')
+    errMsg.textContent = err instanceof Error ? err.message : String(err)
+    setHelpVisible('')
+  } finally {
+    try {
+      stopProgress?.()
+    } catch {
+      /* ignore */
+    }
+    updateBusy = false
+    setUpdateButtons({
+      available: !!lastUpdateInfo?.updateAvailable,
+      latest: lastUpdateInfo?.latest || '',
+    })
+  }
+}
+
+void refreshSiteLinks()
+  .then(() => refreshAppVersion())
+  .then(() => refreshAgents())
+  .then(() => runCheckUpdate({ interactive: false }))

@@ -787,7 +787,7 @@ async function applyClientConfig(payload, client, opts = {}) {
     return {
       mode: 'files',
       detail: deskOk
-        ? 'Codex 已配好，即将打开图形版'
+        ? 'Codex 已配好，将重启图形版并请新开对话'
         : cliOk
           ? 'Codex 已配好，即将打开（图形版未装上，先用终端）'
           : 'Codex 还没装好，请点「打开安装说明」',
@@ -798,6 +798,7 @@ async function applyClientConfig(payload, client, opts = {}) {
       // 有桌面端就不自动开终端
       openCli: appPath ? undefined : cliBin || undefined,
       openedCli: false,
+      restartApp: !!deskOk,
     }
   }
 

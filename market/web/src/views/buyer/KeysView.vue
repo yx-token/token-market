@@ -236,7 +236,8 @@ function openEdit(k: BuyerKey) {
       : { listingId: h.listing_id, platform: listings.value.find((l) => l.listing_id === h.listing_id)?.platform ?? '' },
   )
   Object.assign(form, {
-    name: keyDisplayName(k),
+    // 必须回填真实 name；勿用 keyTitle（路由展示名），否则保存会盖掉用户自命名
+    name: scrubLegacyIds(k.name) || k.name,
     type: k.route_type === 'chain' ? 'chain' : 'default',
     pool: k.route_type === 'default' ? (k.hops?.[0]?.pool ?? '') : (pools.value[0]?.name ?? ''),
     hops: k.route_type === 'chain' ? hops : [],
@@ -384,8 +385,8 @@ function keyRoleHint(k: BuyerKey) {
   }
 }
 
-/** 卡片主标题：突出职责，不重复堆路由原文。 */
-function keyTitle(k: BuyerKey) {
+/** 路由摘要：池 / 挂单去向，作副标题用。 */
+function keyRouteSummary(k: BuyerKey) {
   const hops = k.hops ?? []
   const role = keyRole(k)
   if (role === 'pool' && hops.length === 1 && hops[0]?.pool) return poolLabel(hops[0].pool)
@@ -400,10 +401,17 @@ function keyTitle(k: BuyerKey) {
         .join(' → ')
     }
   }
-  return scrubLegacyIds(k.name) || k.name
+  return ''
 }
 
-/** 确认框 / 弹窗仍用可读全名。 */
+/** 卡片主标题：优先用户自命名，方便助手「选用 Key」时辨认。 */
+function keyTitle(k: BuyerKey) {
+  const named = scrubLegacyIds(k.name) || String(k.name || '').trim()
+  if (named) return named
+  return keyRouteSummary(k) || '未命名 Key'
+}
+
+/** 确认框 / 弹窗用可读名（自命名优先）。 */
 function keyDisplayName(k: BuyerKey) {
   return keyTitle(k)
 }
@@ -606,7 +614,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
 <template>
   <div>
     <div class="xm-keys-head">
-      <PageHeader title="API Key" description="日常用保障池；指定卖家模型再建商家挂单 Key。">
+      <PageHeader title="API Key" description="可给 Key 起自定义名称，助手选用时更好辨认；日常用保障池，指定卖家模型再建商家挂单 Key。">
         <RouterLink to="/buyer/merchants" class="xm-btn xm-btn-ghost">商家清单</RouterLink>
         <button type="button" class="xm-btn xm-btn-primary" data-guide="keys-create" @click="openCreate">创建 Key</button>
       </PageHeader>
@@ -676,6 +684,12 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
                 <span class="xm-key-duty">{{ keyRoleHint(k) }}</span>
                 <span v-if="keySellerLine(k)" class="xm-key-seller">· {{ keySellerLine(k) }}</span>
               </div>
+              <div
+                v-if="keyRouteSummary(k) && scrubLegacyIds(k.name) && keyRouteSummary(k) !== scrubLegacyIds(k.name)"
+                class="xm-key-route-sum"
+              >
+                路由 {{ keyRouteSummary(k) }}
+              </div>
               <div class="xm-key-sub">
                 <span class="prefix">{{ k.key_prefix }}…</span>
                 <span v-if="packForKey(k.id)" class="xm-key-quota">
@@ -735,7 +749,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
               :to="{ path: '/buyer/client-import', query: { key: String(k.id) } }"
             >更多客户端</RouterLink>
             <button v-if="keyPlain(k)" type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="hide(k)">隐藏明文</button>
-            <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="openEdit(k)">编辑</button>
+            <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" @click="openEdit(k)">重命名 / 编辑</button>
             <button type="button" class="xm-btn xm-btn-ghost xm-btn-sm" :disabled="busy || k.status === 'provisioning'" @click="toggle(k)">
               {{ k.status === 'active' ? '停用' : '启用' }}
             </button>
@@ -760,8 +774,15 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
 
     <ModalDialog v-model:open="showForm" :title="editing ? '编辑 Key' : '创建 Key'" wide>
       <div>
-        <label class="label" for="kname">名称</label>
-        <input id="kname" v-model="form.name" class="input" maxlength="100" placeholder="例如 claude-code" />
+        <label class="label" for="kname">自定义名称</label>
+        <input
+          id="kname"
+          v-model="form.name"
+          class="input"
+          maxlength="100"
+          placeholder="例如：公司 Codex、个人 Claude"
+        />
+        <p class="hint mt-1">助手里「选用 Key」会显示这个名字，建议起好辨认的称呼。</p>
       </div>
       <div>
         <div class="label">路由</div>

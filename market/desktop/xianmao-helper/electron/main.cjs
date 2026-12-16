@@ -853,10 +853,32 @@ async function applyAndOpenAgent(payload, client, send, bound) {
   guard()
   send({ step: 'download', status: 'done', message: result.detail, client })
   let openedKind = ''
+  let restartedApp = false
+  // 换 Key / 重新配置后，这些图形端旧进程会沿用旧会话，需要先退出再开
+  const needsAppRestart = new Set(['codex', 'workbuddy', 'codebuddy', 'zcode'])
   try {
-    const { openInstalledApp, openCLIInTerminal } = require('./auto-install.cjs')
+    const { openInstalledApp, restartInstalledApp, openCLIInTerminal } = require('./auto-install.cjs')
     if (result.openApp) {
-      if (openInstalledApp(result.openApp)) {
+      if (needsAppRestart.has(String(client || ''))) {
+        send({
+          step: 'import',
+          status: 'active',
+          message: '正在重启客户端以加载新 Key…',
+          client,
+        })
+        const quitNames =
+          client === 'codex' ? ['ChatGPT', 'Codex', 'ChatGPT Codex'] : undefined
+        const rr = restartInstalledApp(result.openApp, { quitNames })
+        restartedApp = !!rr.restarted
+        if (rr.opened) {
+          openedKind = 'app'
+        } else if (result.openCli) {
+          if (openCLIInTerminal(result.openCli, result.openCliArgs || [])) {
+            openedKind = 'cli'
+            result.openedCli = true
+          }
+        }
+      } else if (openInstalledApp(result.openApp)) {
         openedKind = 'app'
       } else if (result.openCli) {
         if (openCLIInTerminal(result.openCli, result.openCliArgs || [])) {
@@ -896,15 +918,20 @@ async function applyAndOpenAgent(payload, client, send, bound) {
   const agentMeta = getAgent(client)
   const isCliOnly = agentMeta?.open === 'cli' || openedKind === 'cli'
   const guiTips = !isCliOnly ? guiGuideFor(client) : null
+  const sessionRefreshNeeded = needsAppRestart.has(String(client || '')) || !!guiTips
   // 完成页只展示一句人话，不重复路径/密钥名
   const doneMessage =
     openedKind === 'cli'
       ? result.detail || '已配好，请看打开的黑窗口'
-      : openedKind === 'app' || openedKind === 'deeplink'
-        ? result.detail || '已配好闲猫，客户端已打开'
-        : helpUrl
-          ? result.detail || '还差一点，请点「打开安装说明」'
-          : result.detail || '已配好闲猫'
+      : sessionRefreshNeeded
+        ? restartedApp
+          ? '已写入新 Key 并重启客户端，请新开一条对话后再用'
+          : '已写入新 Key。请完全退出客户端后重开，并新开一条对话'
+        : openedKind === 'app' || openedKind === 'deeplink'
+          ? result.detail || '已配好闲猫，客户端已打开'
+          : helpUrl
+            ? result.detail || '还差一点，请点「打开安装说明」'
+            : result.detail || '已配好闲猫'
   send({
     step: 'open',
     status: 'done',
@@ -919,6 +946,8 @@ async function applyAndOpenAgent(payload, client, send, bound) {
     openedKind,
     openMode: agentMeta?.open || '',
     cliGuide: isCliOnly ? cliGuideFor(client) : guiTips,
+    sessionRefreshNeeded,
+    restartedApp,
   })
 }
 
@@ -1521,6 +1550,56 @@ if (!gotLock) {
 ipcMain.handle('one-click:cancel', () => {
   cancelOneClick(sendToUI)
   return { ok: true }
+})
+
+ipcMain.handle('one-click:app-info', () => {
+  return {
+    ok: true,
+    name: '闲猫助手',
+    version: app.getVersion?.() || '',
+    packaged: !!app.isPackaged,
+    platform: process.platform,
+  }
+})
+
+ipcMain.handle('one-click:check-update', async () => {
+  try {
+    const { checkForUpdate } = require('./self-update.cjs')
+    return await checkForUpdate({
+      app,
+      apiBase: canonicalSiteAPI(),
+      currentVersion: app.getVersion?.() || '0.0.0',
+    })
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) }
+  }
+})
+
+ipcMain.handle('one-click:apply-update', async () => {
+  try {
+    const { applyUpdate } = require('./self-update.cjs')
+    logOp('app.update.start', { version: app.getVersion?.() || '' })
+    const r = await applyUpdate({
+      app,
+      apiBase: canonicalSiteAPI(),
+      currentVersion: app.getVersion?.() || '0.0.0',
+      onProgress: (p) => {
+        try {
+          if (mainWindow && !mainWindow.isDestroyed()) {
+            mainWindow.webContents.send('one-click:update-progress', p)
+          }
+        } catch {
+          /* ignore */
+        }
+      },
+    })
+    logOp('app.update.done', { ok: !!r?.ok, latest: r?.latest || '', updated: !!r?.updated })
+    return r
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err)
+    logOp('app.update.error', { error: msg })
+    return { ok: false, error: msg }
+  }
 })
 
 ipcMain.handle('one-click:op-log-stats', () => {

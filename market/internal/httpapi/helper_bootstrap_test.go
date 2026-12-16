@@ -1,9 +1,28 @@
 package httpapi
 
 import (
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
+
+func TestReadHelperPublishedVersion(t *testing.T) {
+	dir := t.TempDir()
+	dist := filepath.Join(dir, "dist")
+	if err := os.MkdirAll(dist, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dist, "helper-version.json"), []byte(`{"version":"0.1.25","name":"闲猫助手"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := readHelperPublishedVersion(dir); got != "0.1.25" {
+		t.Fatalf("got %q", got)
+	}
+	if got := readHelperPublishedVersion(""); got != "" {
+		t.Fatalf("empty dir: %q", got)
+	}
+}
 
 func TestContentDispositionAttachmentUsesChineseFilename(t *testing.T) {
 	got := contentDispositionAttachment(helperDownloadWindows)

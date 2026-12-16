@@ -37,6 +37,37 @@ var (
 	helperAppMu sync.Mutex
 )
 
+// readHelperPublishedVersion 读打包写入的 dist/helper-version.json，或源码 package.json。
+func readHelperPublishedVersion(dir string) string {
+	if dir == "" {
+		return ""
+	}
+	type verFile struct {
+		Version string `json:"version"`
+	}
+	tryJSON := func(path string) string {
+		raw, err := os.ReadFile(path)
+		if err != nil || len(raw) == 0 {
+			return ""
+		}
+		var v verFile
+		if json.Unmarshal(raw, &v) != nil {
+			return ""
+		}
+		return strings.TrimSpace(v.Version)
+	}
+	for _, p := range []string{
+		filepath.Join(dir, "dist", "helper-version.json"),
+		filepath.Join(dir, "helper-version.json"),
+		filepath.Join(dir, "package.json"),
+	} {
+		if v := tryJSON(p); v != "" {
+			return v
+		}
+	}
+	return ""
+}
+
 func helperDistReady(dir string) bool {
 	if dir == "" {
 		return false
