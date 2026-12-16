@@ -175,7 +175,7 @@ describe('买家商家清单与 Key 调用顺序', () => {
     await flushPromises()
     expect(wrapper.find('#kname').exists()).toBe(false)
     await button(wrapper, '更多').trigger('click')
-    await button(wrapper, '编辑').trigger('click')
+    await button(wrapper, '重命名 / 编辑').trigger('click')
     expect(wrapper.text()).toContain('所选挂单 · 已移出清单或暂不可用')
     await button(wrapper, '保存').trigger('click')
     await flushPromises()
