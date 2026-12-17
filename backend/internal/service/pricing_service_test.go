@@ -83,18 +83,18 @@ const gpt6AstraCatalogJSON = `{
 	"gpt-6-astra": {
 		"litellm_provider": "openai",
 		"mode": "chat",
-		"input_cost_per_token": 1e-05,
-		"input_cost_per_token_priority": 2e-05,
-		"output_cost_per_token": 5e-05,
-		"output_cost_per_token_priority": 1e-04,
-		"cache_creation_input_token_cost": 1.25e-05,
-		"cache_creation_input_token_cost_priority": 2.5e-05,
-		"cache_read_input_token_cost": 1e-06,
-		"cache_read_input_token_cost_priority": 2e-06,
-		"input_cost_per_token_above_272k_tokens": 2e-05,
-		"output_cost_per_token_above_272k_tokens": 7.5e-05,
-		"cache_creation_input_token_cost_above_272k_tokens": 2.5e-05,
-		"cache_read_input_token_cost_above_272k_tokens": 2e-06
+		"input_cost_per_token": 8e-06,
+		"input_cost_per_token_priority": 16e-06,
+		"output_cost_per_token": 4e-05,
+		"output_cost_per_token_priority": 8e-05,
+		"cache_creation_input_token_cost": 1e-05,
+		"cache_creation_input_token_cost_priority": 2e-05,
+		"cache_read_input_token_cost": 4e-07,
+		"cache_read_input_token_cost_priority": 8e-07,
+		"input_cost_per_token_above_272k_tokens": 16e-06,
+		"output_cost_per_token_above_272k_tokens": 6e-05,
+		"cache_creation_input_token_cost_above_272k_tokens": 2e-05,
+		"cache_read_input_token_cost_above_272k_tokens": 8e-07
 	}
 }`
 
@@ -104,10 +104,10 @@ func TestBillingServiceGPT6AstraUsesOfficialPricingAcrossTiersAndLongContext(t *
 	boundary, err := svc.CalculateCost("gpt-6-astra", boundaryTokens, 1)
 	require.NoError(t, err)
 	require.False(t, boundary.LongContextBillingApplied)
-	require.InDelta(t, currency.USDToCNY*(100_000*10e-6), boundary.InputCost, 1e-12)
-	require.InDelta(t, currency.USDToCNY*(100_000*12.5e-6), boundary.CacheCreationCost, 1e-12)
-	require.InDelta(t, currency.USDToCNY*(72_000*1e-6), boundary.CacheReadCost, 1e-12)
-	require.InDelta(t, currency.USDToCNY*(10*50e-6), boundary.OutputCost, 1e-12)
+	require.InDelta(t, currency.USDToCNY*(100_000*8e-6), boundary.InputCost, 1e-12)
+	require.InDelta(t, currency.USDToCNY*(100_000*10e-6), boundary.CacheCreationCost, 1e-12)
+	require.InDelta(t, currency.USDToCNY*(72_000*0.4e-6), boundary.CacheReadCost, 1e-12)
+	require.InDelta(t, currency.USDToCNY*(10*40e-6), boundary.OutputCost, 1e-12)
 
 	tokens := UsageTokens{InputTokens: 100_000, CacheCreationTokens: 100_000, CacheReadTokens: 73_000, OutputTokens: 10}
 	tiers := []struct {
@@ -124,10 +124,10 @@ func TestBillingServiceGPT6AstraUsesOfficialPricingAcrossTiersAndLongContext(t *
 			cost, err := svc.CalculateCostWithServiceTier("gpt-6-astra", tokens, 1, tier.serviceTier)
 			require.NoError(t, err)
 			require.True(t, cost.LongContextBillingApplied)
-			require.InDelta(t, currency.USDToCNY*(100_000*10e-6*tier.priceScale*2), cost.InputCost, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(100_000*12.5e-6*tier.priceScale*2), cost.CacheCreationCost, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(73_000*1e-6*tier.priceScale*2), cost.CacheReadCost, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(10*50e-6*tier.priceScale*1.5), cost.OutputCost, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(100_000*8e-6*tier.priceScale*2), cost.InputCost, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(100_000*10e-6*tier.priceScale*2), cost.CacheCreationCost, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(73_000*0.4e-6*tier.priceScale*2), cost.CacheReadCost, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(10*40e-6*tier.priceScale*1.5), cost.OutputCost, 1e-12)
 		})
 	}
 }
@@ -144,14 +144,14 @@ func TestGPT6AstraDedicatedFallbacksUseOfficialRates(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			pricing, err := tt.svc.GetModelPricing("gpt-6-astra")
 			require.NoError(t, err)
-			require.InDelta(t, currency.USDToCNY*(10e-6), pricing.InputPricePerToken, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(20e-6), pricing.InputPricePerTokenPriority, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(50e-6), pricing.OutputPricePerToken, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(100e-6), pricing.OutputPricePerTokenPriority, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(12.5e-6), pricing.CacheCreationPricePerToken, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(25e-6), pricing.CacheCreationPricePerTokenPriority, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(1e-6), pricing.CacheReadPricePerToken, 1e-12)
-			require.InDelta(t, currency.USDToCNY*(2e-6), pricing.CacheReadPricePerTokenPriority, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(8e-6), pricing.InputPricePerToken, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(16e-6), pricing.InputPricePerTokenPriority, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(40e-6), pricing.OutputPricePerToken, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(80e-6), pricing.OutputPricePerTokenPriority, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(10e-6), pricing.CacheCreationPricePerToken, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(20e-6), pricing.CacheCreationPricePerTokenPriority, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(0.4e-6), pricing.CacheReadPricePerToken, 1e-12)
+			require.InDelta(t, currency.USDToCNY*(0.8e-6), pricing.CacheReadPricePerTokenPriority, 1e-12)
 			require.Equal(t, 272_000, pricing.LongContextInputThreshold)
 			require.InDelta(t, 2.0, pricing.LongContextInputMultiplier, 1e-12)
 			require.InDelta(t, 1.5, pricing.LongContextOutputMultiplier, 1e-12)

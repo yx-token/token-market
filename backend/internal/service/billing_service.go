@@ -541,15 +541,16 @@ func (s *BillingService) initFallbackPricing() {
 		SupportsCacheBreakdown:     false,
 	}
 
+	// Keep in sync with openAIGPT6AstraFallbackPricing (official $8/$40/$0.40/$10 per MTok).
 	s.fallbackPrices["gpt-6-astra"] = &ModelPricing{
-		InputPricePerToken:                 currency.USDToCNY * (10e-6),
-		InputPricePerTokenPriority:         currency.USDToCNY * (20e-6),
-		OutputPricePerToken:                currency.USDToCNY * (50e-6),
-		OutputPricePerTokenPriority:        currency.USDToCNY * (100e-6),
-		CacheCreationPricePerToken:         currency.USDToCNY * (12.5e-6),
-		CacheCreationPricePerTokenPriority: currency.USDToCNY * (25e-6),
-		CacheReadPricePerToken:             currency.USDToCNY * (1e-6),
-		CacheReadPricePerTokenPriority:     currency.USDToCNY * (2e-6),
+		InputPricePerToken:                 currency.USDToCNY * (8e-6),
+		InputPricePerTokenPriority:         currency.USDToCNY * (16e-6),
+		OutputPricePerToken:                currency.USDToCNY * (40e-6),
+		OutputPricePerTokenPriority:        currency.USDToCNY * (80e-6),
+		CacheCreationPricePerToken:         currency.USDToCNY * (10e-6),
+		CacheCreationPricePerTokenPriority: currency.USDToCNY * (20e-6),
+		CacheReadPricePerToken:             currency.USDToCNY * (0.4e-6),
+		CacheReadPricePerTokenPriority:     currency.USDToCNY * (0.8e-6),
 		LongContextInputThreshold:          272_000,
 		LongContextInputMultiplier:         2,
 		LongContextOutputMultiplier:        1.5,

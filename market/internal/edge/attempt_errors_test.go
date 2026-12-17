@@ -141,9 +141,12 @@ func TestAttemptNetworkClasses(t *testing.T) {
 	logger := &AttemptLogger{ch: make(chan Attempt, 10)}
 	e.srv.attempts = logger
 	e.srv.cfg.FirstByteTimeout = 30 * time.Millisecond
-	var sawHeader string
+	sawHeader := make(chan string, 1)
 	e.gateway.byKey["tmik_a"] = func(w http.ResponseWriter, r *http.Request) {
-		sawHeader = r.Header.Get("X-Client-Request-ID")
+		select {
+		case sawHeader <- r.Header.Get("X-Client-Request-ID"):
+		default:
+		}
 		_, _ = io.Copy(io.Discard, r.Body)
 		select {
 		case <-r.Context().Done():
@@ -156,8 +159,13 @@ func TestAttemptNetworkClasses(t *testing.T) {
 	if a.ErrorClass != "timeout" || a.EndReason != "timeout" {
 		t.Fatalf("截止时间必须只新增 timeout 分类：%+v", a)
 	}
-	if a.Sub2APIRequestID == "" || sawHeader == "" || a.Sub2APIRequestID != sawHeader {
-		t.Fatalf("超时前必须固定并下发 X-Client-Request-ID：attempt=%q header=%q", a.Sub2APIRequestID, sawHeader)
+	header := ""
+	select {
+	case header = <-sawHeader:
+	default:
+	}
+	if a.Sub2APIRequestID == "" || header == "" || a.Sub2APIRequestID != header {
+		t.Fatalf("超时前必须固定并下发 X-Client-Request-ID：attempt=%q header=%q", a.Sub2APIRequestID, header)
 	}
 }
 

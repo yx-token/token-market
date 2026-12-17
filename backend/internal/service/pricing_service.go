@@ -58,15 +58,17 @@ var (
 		Mode:                    "chat",
 		SupportsPromptCaching:   true,
 	})
+	// Official OpenAI Standard rates for gpt-6.3-astra / gpt-6-astra (per token USD):
+	// input $8/M, output $40/M, cached input $0.40/M, cache write 30m $10/M; Fast=2x; >272k input uses 2x/1.5x.
 	openAIGPT6AstraFallbackPricing = pricingUSDToCNY(&LiteLLMModelPricing{
-		InputCostPerToken:                   1e-05,
-		InputCostPerTokenPriority:           2e-05,
-		OutputCostPerToken:                  5e-05,
-		OutputCostPerTokenPriority:          1e-04,
-		CacheCreationInputTokenCost:         1.25e-05,
-		CacheCreationInputTokenCostPriority: 2.5e-05,
-		CacheReadInputTokenCost:             1e-06,
-		CacheReadInputTokenCostPriority:     2e-06,
+		InputCostPerToken:                   8e-06,
+		InputCostPerTokenPriority:           16e-06,
+		OutputCostPerToken:                  4e-05,
+		OutputCostPerTokenPriority:          8e-05,
+		CacheCreationInputTokenCost:         1e-05,
+		CacheCreationInputTokenCostPriority: 2e-05,
+		CacheReadInputTokenCost:             4e-07,
+		CacheReadInputTokenCostPriority:     8e-07,
 		LongContextInputTokenThreshold:      272_000,
 		LongContextInputCostMultiplier:      2,
 		LongContextOutputCostMultiplier:     1.5,
