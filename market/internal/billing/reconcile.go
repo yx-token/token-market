@@ -28,10 +28,14 @@ type Reconciler struct {
 	DB       *pgxpool.Pool
 	Replica  *replica.Reader
 	Shadow   *buyer.ShadowService
+	Keys     *buyer.KeyService // 冻结/解冻后立刻 Publish，避免等 PublishAll 才变成不可用/恢复
 	Settings func(ctx context.Context) (settings.Settings, error)
 	Log      *slog.Logger
 	Now      func() time.Time
 }
+
+// r3NearbyWindow 判定「附近有 Edge 尝试」的时间窗。用量入库常晚于 Edge 超时，须宽于首字节超时。
+const r3NearbyWindow = 30 * time.Minute
 
 func (r *Reconciler) now() time.Time {
 	if r.Now != nil {
@@ -92,6 +96,32 @@ func (r *Reconciler) RunAttempts(ctx context.Context) (*ReconcileResult, error) 
 	}
 	res.R3 = tag.RowsAffected()
 
+	// R3 误报：Edge 超时等场景常对不上 request_id，但同窗内已有该买家 Key 的尝试日志。
+	// 先标成 ignored，避免累进到冻结；真正绕过 Edge 的用量附近不会有 edge_attempts。
+	// 覆盖普通 internal_keys 与 store_credit_keys。
+	if _, err := r.DB.Exec(ctx, `UPDATE billing_anomalies ba
+		SET status = 'ignored',
+			note = CASE WHEN ba.note IS NULL OR ba.note = '' THEN 'auto: nearby edge attempt (likely timeout without request_id)'
+				ELSE ba.note || '; auto: nearby edge attempt (likely timeout without request_id)' END,
+			resolved_at = now()
+		FROM usage_records ur
+		WHERE ur.sub2api_usage_id = ba.sub2api_usage_id
+			AND ba.rule = 'R3_orphan_charge' AND ba.status = 'open' AND ba.created_at > $1
+			AND EXISTS (
+				SELECT 1 FROM edge_attempts a
+				WHERE a.buyer_key_id = COALESCE(
+					(SELECT ik.buyer_key_id FROM internal_keys ik WHERE ik.sub2api_key_id = ur.sub2api_api_key_id LIMIT 1),
+					(SELECT ck.buyer_key_id FROM store_credit_keys ck WHERE ck.sub2api_key_id = ur.sub2api_api_key_id LIMIT 1)
+				)
+				AND a.started_at BETWEEN ur.created_at - interval '30 minutes' AND ur.created_at + interval '30 minutes'
+			)`, since); err != nil {
+		return nil, fmt.Errorf("R3 explain nearby: %w", err)
+	}
+
+	if _, err := r.thawFalseFrozenKeys(ctx, since); err != nil {
+		return nil, err
+	}
+
 	// R4：同一 sub2api 请求 ID 有多条费用记录（sub2api 本身按请求去重扣费，正常不应出现）
 	tag, err = r.DB.Exec(ctx, `INSERT INTO billing_anomalies (rule, dedupe_key, sub2api_usage_id, buyer_user_id, amount, detail)
 		SELECT 'R4_duplicate', 'R4:' || ur.sub2api_usage_id, ur.sub2api_usage_id, ur.buyer_user_id, ur.actual_cost,
@@ -124,12 +154,18 @@ func (r *Reconciler) RunAttempts(ctx context.Context) (*ReconcileResult, error) 
 
 // freezeOrphanKeys 对同一内部 key 在窗口内出现 3 次及以上"无来源费用"的，停用该 key 待排查。
 // 设置门槛是为了避免个别尝试日志丢失造成误冻结。
+// 附近已有 edge_attempts 的 R3（常见于超时未记下 request_id）不计入，也不冻结。
 func (r *Reconciler) freezeOrphanKeys(ctx context.Context, since time.Time) (int, error) {
 	rows, err := r.DB.Query(ctx, `SELECT ik.id, ik.sub2api_key_id, ik.buyer_user_id, ik.buyer_key_id
 		FROM billing_anomalies ba
 		JOIN usage_records ur ON ur.sub2api_usage_id = ba.sub2api_usage_id
 		JOIN internal_keys ik ON ik.sub2api_key_id = ur.sub2api_api_key_id
 		WHERE ba.rule = 'R3_orphan_charge' AND ba.status = 'open' AND ba.created_at > $1 AND ik.status = 'active'
+			AND NOT EXISTS (
+				SELECT 1 FROM edge_attempts a
+				WHERE a.buyer_key_id = ik.buyer_key_id
+					AND a.started_at BETWEEN ur.created_at - interval '30 minutes' AND ur.created_at + interval '30 minutes'
+			)
 		GROUP BY ik.id, ik.sub2api_key_id, ik.buyer_user_id, ik.buyer_key_id HAVING count(*) >= 3`, since)
 	if err != nil {
 		return 0, err
@@ -158,7 +194,70 @@ func (r *Reconciler) freezeOrphanKeys(ctx context.Context, since time.Time) (int
 		if _, err := r.DB.Exec(ctx, "UPDATE internal_keys SET status = 'frozen' WHERE id = $1", it.id); err != nil {
 			return n, err
 		}
+		if r.Keys != nil {
+			if err := r.Keys.Publish(ctx, it.keyID); err != nil {
+				r.Log.Error("publish after freeze internal key", "buyer_key_id", it.keyID, "err", err)
+			}
+		}
 		r.Log.Error("internal key frozen after orphan charges", "internal_key_id", it.id, "buyer_key_id", it.keyID)
+		n++
+	}
+	return n, nil
+}
+
+// thawFalseFrozenKeys 解冻已无「真孤儿」R3 的内部 key（误冻自愈）。
+func (r *Reconciler) thawFalseFrozenKeys(ctx context.Context, since time.Time) (int, error) {
+	rows, err := r.DB.Query(ctx, `SELECT ik.id, ik.sub2api_key_id, ik.buyer_user_id, ik.buyer_key_id
+		FROM internal_keys ik
+		WHERE ik.status = 'frozen' AND ik.sub2api_key_id IS NOT NULL
+			AND (
+				SELECT count(*) FROM billing_anomalies ba
+				JOIN usage_records ur ON ur.sub2api_usage_id = ba.sub2api_usage_id
+				WHERE ba.rule = 'R3_orphan_charge' AND ba.status = 'open' AND ba.created_at > $1
+					AND ur.sub2api_api_key_id = ik.sub2api_key_id
+					AND NOT EXISTS (
+						SELECT 1 FROM edge_attempts a
+						WHERE a.buyer_key_id = ik.buyer_key_id
+							AND a.started_at BETWEEN ur.created_at - interval '30 minutes' AND ur.created_at + interval '30 minutes'
+					)
+			) < 3`, since)
+	if err != nil {
+		return 0, fmt.Errorf("thaw false frozen: %w", err)
+	}
+	type item struct{ id, subKey, userID, keyID int64 }
+	var items []item
+	for rows.Next() {
+		var it item
+		if err := rows.Scan(&it.id, &it.subKey, &it.userID, &it.keyID); err != nil {
+			rows.Close()
+			return 0, err
+		}
+		items = append(items, it)
+	}
+	rows.Close()
+	n := 0
+	for _, it := range items {
+		ident, err := r.Shadow.Get(ctx, buyer.KindBuyer, it.userID)
+		if err != nil || ident == nil {
+			continue
+		}
+		if err := r.Shadow.SetKeyStatus(ctx, ident, it.subKey, true); err != nil {
+			r.Log.Error("thaw internal key on sub2api", "internal_key_id", it.id, "err", err)
+			continue
+		}
+		tag, err := r.DB.Exec(ctx, "UPDATE internal_keys SET status = 'active' WHERE id = $1 AND status = 'frozen'", it.id)
+		if err != nil {
+			return n, err
+		}
+		if tag.RowsAffected() == 0 {
+			continue
+		}
+		if r.Keys != nil {
+			if err := r.Keys.Publish(ctx, it.keyID); err != nil {
+				r.Log.Error("publish after thaw internal key", "buyer_key_id", it.keyID, "err", err)
+			}
+		}
+		r.Log.Warn("internal key thawed after false-positive R3 cleared", "internal_key_id", it.id, "buyer_key_id", it.keyID)
 		n++
 	}
 	return n, nil

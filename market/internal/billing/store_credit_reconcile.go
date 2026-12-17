@@ -131,20 +131,26 @@ func (f *Funds) retryCreditRemainders(ctx context.Context) error {
 }
 
 // 活动内部凭证沿用 R3 门槛；先在选择器数据库入口停用，再尽力同步 sub2api。
+// 附近已有 edge_attempts 的 R3（超时未对齐 request_id）不计入，与 freezeOrphanKeys 一致。
 func (r *Reconciler) freezeOrphanCreditKeys(ctx context.Context, since time.Time) (int, error) {
-	rows, err := r.DB.Query(ctx, `SELECT ck.id,ck.pack_id,ck.sub2api_key_id
+	rows, err := r.DB.Query(ctx, `SELECT ck.id,ck.pack_id,ck.sub2api_key_id,ck.buyer_key_id
  FROM billing_anomalies ba JOIN usage_records ur ON ur.sub2api_usage_id=ba.sub2api_usage_id
  JOIN store_credit_keys ck ON ck.sub2api_key_id=ur.sub2api_api_key_id
  WHERE ba.rule='R3_orphan_charge' AND ba.status='open' AND ba.created_at>$1 AND ck.status='active'
- GROUP BY ck.id,ck.pack_id,ck.sub2api_key_id HAVING count(*)>=3`, since)
+   AND NOT EXISTS (
+     SELECT 1 FROM edge_attempts a
+     WHERE a.buyer_key_id = ck.buyer_key_id
+       AND a.started_at BETWEEN ur.created_at - interval '30 minutes' AND ur.created_at + interval '30 minutes'
+   )
+ GROUP BY ck.id,ck.pack_id,ck.sub2api_key_id,ck.buyer_key_id HAVING count(*)>=3`, since)
 	if err != nil {
 		return 0, err
 	}
-	type item struct{ id, pack, sub int64 }
+	type item struct{ id, pack, sub, buyerKey int64 }
 	items := []item{}
 	for rows.Next() {
 		var it item
-		if err := rows.Scan(&it.id, &it.pack, &it.sub); err != nil {
+		if err := rows.Scan(&it.id, &it.pack, &it.sub, &it.buyerKey); err != nil {
 			rows.Close()
 			return 0, err
 		}
@@ -170,6 +176,11 @@ func (r *Reconciler) freezeOrphanCreditKeys(ctx context.Context, since time.Time
 		}
 		if err != nil {
 			r.Log.Error("freeze store credit internal key", "key_id", it.id, "pack_id", it.pack, "err", err)
+		}
+		if r.Keys != nil && it.buyerKey > 0 {
+			if err := r.Keys.Publish(ctx, it.buyerKey); err != nil {
+				r.Log.Error("publish after freeze store credit key", "buyer_key_id", it.buyerKey, "err", err)
+			}
 		}
 	}
 	return done, nil

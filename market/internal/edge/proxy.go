@@ -166,6 +166,16 @@ func newRequestID() string {
 	return "tmr_" + hex.EncodeToString(b)
 }
 
+// newClientRequestID 生成可写入 X-Client-Request-ID 的关联 ID（≤64 字节）。
+// Edge 在 Do() 前写入，超时未拿到响应头时仍能与 usage_logs.client: 对齐，避免 R3 误冻。
+func newClientRequestID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:16])
+}
+
+const clientRequestIDHeader = "X-Client-Request-ID"
+
 // hopByHop 是不能跨代理转发的头。
 var hopByHop = map[string]bool{
 	"Connection": true, "Proxy-Connection": true, "Keep-Alive": true, "Proxy-Authenticate": true,
@@ -356,6 +366,11 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, body []byte, in
 	copyRequestHeaders(req.Header, r.Header)
 	setKey(req, internalKey, loc)
 	req.ContentLength = int64(len(body))
+	// 先于 Do() 固定关联 ID：超时/取消时响应头可能永远不到，但网关仍可能已扣费。
+	if a.Sub2APIRequestID == "" {
+		a.Sub2APIRequestID = newClientRequestID()
+	}
+	req.Header.Set(clientRequestIDHeader, a.Sub2APIRequestID)
 
 	resp, err := s.client.Do(req)
 	stopped := timer.Stop()
@@ -385,7 +400,9 @@ func (s *Server) forward(w http.ResponseWriter, r *http.Request, body []byte, in
 	}
 	defer func() { _ = resp.Body.Close() }()
 	a.HTTPStatus = resp.StatusCode
-	a.Sub2APIRequestID = resp.Header.Get("X-Client-Request-ID")
+	if id := resp.Header.Get(clientRequestIDHeader); id != "" {
+		a.Sub2APIRequestID = id
+	}
 	a.TTFBMs = int(s.now().Sub(a.StartedAt).Milliseconds())
 	if credit && resp.StatusCode == http.StatusForbidden {
 		b, _ := io.ReadAll(io.LimitReader(resp.Body, attemptErrorBodyLimit))
@@ -548,7 +565,8 @@ func (s *Server) serveWebSocket(w http.ResponseWriter, r *http.Request, cfg *edg
 		if err != nil {
 			continue
 		}
-		upstream, resp, err := s.dialWebSocket(r, internalKey, loc)
+		a.Sub2APIRequestID = newClientRequestID()
+		upstream, resp, err := s.dialWebSocket(r, internalKey, loc, a.Sub2APIRequestID)
 		if err != nil {
 			a.ErrorClass = attemptNetworkClass(err)
 			a.EndReason, a.EndedAt = "upstream_error", s.now()
@@ -558,7 +576,9 @@ func (s *Server) serveWebSocket(w http.ResponseWriter, r *http.Request, cfg *edg
 		}
 		a.HTTPStatus = resp.StatusCode
 		a.ErrorClass = attemptHTTPClass(resp.StatusCode, nil)
-		a.Sub2APIRequestID = resp.Header.Get("X-Client-Request-ID")
+		if id := resp.Header.Get(clientRequestIDHeader); id != "" {
+			a.Sub2APIRequestID = id
+		}
 		if resp.StatusCode != http.StatusSwitchingProtocols && retryableStatus(resp.StatusCode) {
 			_ = upstream.Close()
 			a.EndReason, a.EndedAt = "retry", s.now()
@@ -603,7 +623,7 @@ func (s *Server) serveWebSocket(w http.ResponseWriter, r *http.Request, cfg *edg
 	writeError(w, http.StatusServiceUnavailable, "overloaded_error", "no seller available for this key right now")
 }
 
-func (s *Server) dialWebSocket(r *http.Request, internalKey string, loc keyLocation) (net.Conn, *http.Response, error) {
+func (s *Server) dialWebSocket(r *http.Request, internalKey string, loc keyLocation, clientRequestID string) (net.Conn, *http.Response, error) {
 	target, err := url.Parse(s.targetURL(r, internalKey, loc))
 	if err != nil {
 		return nil, nil, err
@@ -640,6 +660,9 @@ func (s *Server) dialWebSocket(r *http.Request, internalKey string, loc keyLocat
 		}
 	}
 	setKey(req, internalKey, loc)
+	if clientRequestID != "" {
+		req.Header.Set(clientRequestIDHeader, clientRequestID)
+	}
 	_ = conn.SetDeadline(time.Now().Add(s.cfg.FirstByteTimeout))
 	if err := req.Write(conn); err != nil {
 		_ = conn.Close()

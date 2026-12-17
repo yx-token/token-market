@@ -98,7 +98,7 @@ type HopView struct {
 	Position  int    `json:"position"`
 	ListingID int64  `json:"listing_id,omitempty"`
 	Pool      string `json:"pool,omitempty"`
-	State     string `json:"state"` // ready / provisioning / skipped
+	State     string `json:"state"` // ready / provisioning / frozen / skipped
 }
 
 type BuyerKey struct {
@@ -426,8 +426,9 @@ func (s *KeyService) ensureInternalKey(ctx context.Context, it *Identity, keyID,
 	var id int64
 	var subKeyID *int64
 	var enc []byte
-	err := s.DB.QueryRow(ctx, "SELECT id, sub2api_key_id, key_enc FROM internal_keys WHERE buyer_key_id = $1 AND sub2api_group_id = $2",
-		keyID, groupID).Scan(&id, &subKeyID, &enc)
+	var status string
+	err := s.DB.QueryRow(ctx, "SELECT id, sub2api_key_id, key_enc, status FROM internal_keys WHERE buyer_key_id = $1 AND sub2api_group_id = $2",
+		keyID, groupID).Scan(&id, &subKeyID, &enc, &status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		// 先落库再调用 sub2api，重试时沿用同一个 custom_key
 		plain := "tmik_" + randomString(40)
@@ -446,6 +447,15 @@ func (s *KeyService) ensureInternalKey(ctx context.Context, it *Identity, keyID,
 		return err
 	}
 	if subKeyID != nil {
+		// 误冻后编辑/重开 Key 必须能自愈：重新启用 sub2api 凭证并恢复 active。
+		if status == "frozen" {
+			if err := s.Shadow.SetKeyStatus(ctx, it, *subKeyID, true); err != nil {
+				return err
+			}
+			if _, err := s.DB.Exec(ctx, "UPDATE internal_keys SET status = 'active' WHERE id = $1 AND status = 'frozen'", id); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	if len(enc) <= 1 {
@@ -566,8 +576,9 @@ func (s *KeyService) Publish(ctx context.Context, keyID int64) error {
 		return err
 	}
 	if len(cfg.Hops) == 0 && cfg.Status == "active" {
+		// 不是「还在开通」：多为内部凭证被冻、挂单不可用或池关闭。用准确原因避免误导排障。
 		cfg.Status = "disabled"
-		cfg.Reason = "provisioning"
+		cfg.Reason = "no_available_route"
 	}
 	if err := s.Edge.Put(ctx, hashHex, cfg); err != nil {
 		return err
@@ -592,6 +603,8 @@ func (s *KeyService) scanKey(ctx context.Context, row pgx.Row) (*BuyerKey, error
 	rows, err := s.DB.Query(ctx, `SELECT h.position, h.listing_id, p.name, COALESCE(p.platform, u.platform),
 			EXISTS (SELECT 1 FROM internal_keys ik WHERE ik.buyer_key_id = h.key_id AND ik.status = 'active'
 				AND ik.sub2api_group_id = COALESCE(p.sub2api_group_id, l.listing_group_id)),
+			EXISTS (SELECT 1 FROM internal_keys ik WHERE ik.buyer_key_id = h.key_id AND ik.status = 'frozen'
+				AND ik.sub2api_group_id = COALESCE(p.sub2api_group_id, l.listing_group_id)),
 		((h.pool_id IS NOT NULL AND p.enabled) OR (h.listing_id IS NOT NULL AND `+listing.MarketAvailableSQL+`
 		AND EXISTS (SELECT 1 FROM buyer_merchants bm JOIN buyer_keys bk ON bk.user_id = bm.user_id WHERE bk.id = h.key_id AND bm.seller_id = l.seller_id)))
 		FROM buyer_key_hops h LEFT JOIN pools p ON p.id = h.pool_id LEFT JOIN listings l ON l.id = h.listing_id
@@ -605,8 +618,8 @@ func (s *KeyService) scanKey(ctx context.Context, row pgx.Row) (*BuyerKey, error
 		var hv HopView
 		var lid *int64
 		var pname, platform *string
-		var ready, available bool
-		if err := rows.Scan(&hv.Position, &lid, &pname, &platform, &ready, &available); err != nil {
+		var ready, frozen, available bool
+		if err := rows.Scan(&hv.Position, &lid, &pname, &platform, &ready, &frozen, &available); err != nil {
 			return nil, err
 		}
 		if k.Platform == "" && platform != nil {
@@ -621,6 +634,8 @@ func (s *KeyService) scanKey(ctx context.Context, row pgx.Row) (*BuyerKey, error
 		switch {
 		case !available:
 			hv.State = "skipped"
+		case frozen && !ready:
+			hv.State = "frozen"
 		case !ready:
 			hv.State = "provisioning"
 		case lid != nil && skip[*lid]:

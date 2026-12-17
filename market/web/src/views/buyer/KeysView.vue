@@ -711,6 +711,7 @@ async function handleCcsClientSelect(clientType: CcSwitchClientType) {
                     <span class="kind">{{ h.pool ? '池' : '单' }}</span>
                     <span class="txt">{{ hopText(h) }}<template v-if="packForKey(k.id) && i === 0"> · 剩¥{{ packForKey(k.id)!.remaining.toFixed(2) }}</template></span>
                     <span v-if="h.state === 'skipped'" class="xm-tag warn" title="已移出商家清单或挂单暂不可用，不参与当前调用">已跳过</span>
+                    <span v-else-if="h.state === 'frozen'" class="xm-tag warn" title="内部凭证被对账冻结；保存编辑可尝试恢复，或联系客服">已冻结</span>
                     <span v-else-if="h.state === 'provisioning'" class="xm-tag warn">开通中</span>
                   </span>
                 </template>

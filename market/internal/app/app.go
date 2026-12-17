@@ -186,7 +186,7 @@ func Build(ctx context.Context, cfg *config.Config, log *slog.Logger) (*App, err
 	// 上架检测由质量引擎负责；两者互相引用，构造后再连接
 	a.Listings.Quality = a.Quality
 	a.Ingester = &billing.Ingester{DB: a.DB, Replica: a.Replica, Log: log}
-	a.Reconciler = &billing.Reconciler{DB: a.DB, Replica: a.Replica, Shadow: a.Shadow, Settings: a.Settings, Log: log}
+	a.Reconciler = &billing.Reconciler{DB: a.DB, Replica: a.Replica, Shadow: a.Shadow, Keys: a.Keys, Settings: a.Settings, Log: log}
 	a.Limits = &billing.LimitEnforcer{DB: a.DB, Keys: a.Keys, Log: log}
 	a.Scheduler = &scheduling.Runner{DB: a.DB, Replica: a.Replica, Redis: a.Redis, Settings: a.Settings, Log: log}
 	ok = true

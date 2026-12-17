@@ -42,3 +42,24 @@ C 端钱包充值的支付宝 / 微信商户凭证、充值限额、支付时限
 - **改 sub2api 服务商实例的删除 / 停用 / 凭证变更逻辑时，要保留对市场在途订单的检查**（`hostpay.InFlightOrders`，见 `backend/internal/service/payment_config_providers.go`）。sub2api 原有保护只数自己的订单；市场订单换了凭证就再也无法验签、查单、关单。
 - `hostpay` 只在宿主进程注册。市场以独立进程或替身引擎运行时没有在线支付，钱包显示「暂无可用的支付方式」——这是预期，不是故障。
 - 本地真实引擎模式（`market/scripts/dev.sh`）因此改为 `MARKET_EMBED=1` + `bin/dev-proxy`，嵌入模式**不会创建市场引导管理员**：seed 曾因此在第一步 401（2026-11-03 已修）。浏览器登录管理端的办法见规格文档「本地开发环境的变化」。
+
+## 4. 买家 Key「用着用着失效」：R3 误冻与 request_id 对不齐
+
+现象：Edge 返回 `api key disabled: …` / 上游 `API_KEY_DISABLED`，页面 hop 显示「开通中」或「已冻结」，但 `buyer_keys.status` 仍是 `active`。
+
+根因（2026-12-17 线上 Key 170）：
+
+1. Edge 超时发生在**响应头到达前**时，旧逻辑不写 `edge_attempts.sub2api_request_id`，但网关已扣费并写入 `usage_records`（`client:<uuid>`）。
+2. 对账 R3（`R3_orphan_charge`）把这当成「绕过 Edge 直打内部 key」；≥3 条 open 即冻结 `internal_keys` 并停用 sub2api 凭证。
+3. `Publish` / `PublishAll` 发现无 active hop 后把 Redis 写成 `disabled`，旧 reason 还误标成 `provisioning`。
+4. `ensureInternalKey` 在已有 `sub2api_key_id` 时直接 return，**不会解冻**，编辑 Key 也救不回来（现已修）。
+
+防再发（代码侧已落地，发版后生效）：
+
+- Edge 在 `Do()` 前生成并下发 `X-Client-Request-ID`；网关 `ClientRequestID` 中间件认入站头。
+- R3 附近有 `edge_attempts`（±30m，含 credit key）先标 ignored；冻结查询同样排除；误冻可自动 thaw + Publish。
+- 空 hop 的 Edge reason 改为 `no_available_route`；hop state 区分 `frozen`。
+
+自查：`SELECT status FROM internal_keys WHERE buyer_key_id=…`；`docker logs` 搜 `frozen after orphan charges`；`billing_anomalies` 里 `R3_orphan_charge` + `open`。生产在发版前临时挂了 `/usr/local/bin/tm-unfreeze-false-r3.sh` cron，发版稳定后可撤。
+
+核实于 2026-12-17。

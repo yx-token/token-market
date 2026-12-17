@@ -200,13 +200,21 @@ func (s *KeyService) ensureCreditInternalKey(ctx context.Context, it *Identity, 
 		}
 	} else if err != nil {
 		return err
-	} else if status == "frozen" || status == "deleted" {
+	} else if status == "deleted" {
 		return nil
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return err
 	}
 	if subKeyID != nil {
+		if status == "frozen" {
+			if err := s.Shadow.SetKeyStatus(ctx, it, *subKeyID, true); err != nil {
+				return err
+			}
+			if _, err := s.DB.Exec(ctx, `UPDATE store_credit_keys SET status = 'active' WHERE id = $1 AND status = 'frozen'`, id); err != nil {
+				return err
+			}
+		}
 		return nil
 	}
 	plain, err := s.Keyring.OpenString(enc, edgecfg.CreditKeyAAD(id))

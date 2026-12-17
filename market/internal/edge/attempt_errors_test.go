@@ -141,7 +141,9 @@ func TestAttemptNetworkClasses(t *testing.T) {
 	logger := &AttemptLogger{ch: make(chan Attempt, 10)}
 	e.srv.attempts = logger
 	e.srv.cfg.FirstByteTimeout = 30 * time.Millisecond
+	var sawHeader string
 	e.gateway.byKey["tmik_a"] = func(w http.ResponseWriter, r *http.Request) {
+		sawHeader = r.Header.Get("X-Client-Request-ID")
 		_, _ = io.Copy(io.Discard, r.Body)
 		select {
 		case <-r.Context().Done():
@@ -150,8 +152,12 @@ func TestAttemptNetworkClasses(t *testing.T) {
 	}
 	e.put(t, "tm-buyer", edgecfg.KeyConfig{BuyerKeyID: 7, Status: "active", Hops: []edgecfg.Hop{e.hop(t, 1, 1, "tmik_a")}})
 	_ = e.do(http.MethodPost, "/v1/messages", "tm-buyer", `{}`)
-	if a := <-logger.ch; a.ErrorClass != "timeout" || a.EndReason != "timeout" {
+	a := <-logger.ch
+	if a.ErrorClass != "timeout" || a.EndReason != "timeout" {
 		t.Fatalf("截止时间必须只新增 timeout 分类：%+v", a)
+	}
+	if a.Sub2APIRequestID == "" || sawHeader == "" || a.Sub2APIRequestID != sawHeader {
+		t.Fatalf("超时前必须固定并下发 X-Client-Request-ID：attempt=%q header=%q", a.Sub2APIRequestID, sawHeader)
 	}
 }
 
