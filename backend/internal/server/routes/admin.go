@@ -32,6 +32,9 @@ func RegisterAdminRoutes(
 	admin.Use(gin.HandlerFunc(auditLog))
 	admin.Use(middleware.AdminComplianceGuard(settingService))
 	{
+		// 闲猫 C 端换宿主会话（Admin API Key → JWT，免 bcrypt）
+		admin.POST("/auth/session", h.Auth.CreateAdminBridgeSession)
+
 		// 部署与运营合规确认
 		registerAdminComplianceRoutes(admin, h)
 

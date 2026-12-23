@@ -531,6 +531,35 @@ func (s *AuthService) IsEmailVerifyEnabled(ctx context.Context) bool {
 	return s.settingService.IsEmailVerifyEnabled(ctx)
 }
 
+// IssueAdminBridgeSession 为已有管理员签发会话（不校验密码）。
+// 供闲猫 C 端 /open-admin 经 Admin API Key 换宿主 JWT，避免每次 bcrypt。
+func (s *AuthService) IssueAdminBridgeSession(ctx context.Context, email string) (*TokenPair, *User, error) {
+	email = strings.TrimSpace(strings.ToLower(email))
+	if email == "" {
+		return nil, nil, infraerrors.BadRequest("INVALID_REQUEST", "email required")
+	}
+	user, err := s.userRepo.GetByEmail(ctx, email)
+	if err != nil {
+		if errors.Is(err, ErrUserNotFound) {
+			return nil, nil, ErrInvalidCredentials
+		}
+		logger.LegacyPrintf("service.auth", "[Auth] Database error during admin bridge session: %v", err)
+		return nil, nil, ErrServiceUnavailable
+	}
+	if !user.IsAdmin() {
+		return nil, nil, infraerrors.Forbidden("ADMIN_REQUIRED", "admin role required")
+	}
+	if !user.IsActive() {
+		return nil, nil, ErrUserNotActive
+	}
+	pair, err := s.GenerateTokenPair(ctx, user, "")
+	if err != nil {
+		return nil, nil, fmt.Errorf("generate token pair: %w", err)
+	}
+	s.touchUserLogin(ctx, user.ID)
+	return pair, user, nil
+}
+
 // Login 用户登录，返回JWT token
 func (s *AuthService) Login(ctx context.Context, email, password string) (string, *User, error) {
 	// 查找用户

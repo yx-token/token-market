@@ -24,12 +24,22 @@ func (s *Server) engineSession(w http.ResponseWriter, r *http.Request) error {
 	if email == "" {
 		return httpx.BadRequest("INVALID_USER", "admin email required")
 	}
+	// 优先 Admin API Key 发票（无 bcrypt）；失败再回退密码登录。
+	if s.EngineAdminKey != "" {
+		if err := s.engineAdminKeySession(w, r, email); err == nil {
+			return nil
+		}
+	}
 	if s.EngineLoginPassword != "" {
 		return s.enginePasswordLogin(w, r, email)
 	}
 	if s.EngineAdminKey == "" {
 		return httpx.Unavailable("ENGINE_UNAVAILABLE", "engine bridge not configured")
 	}
+	return httpx.Unavailable("ENGINE_UNAVAILABLE", "engine session rejected")
+}
+
+func (s *Server) engineAdminKeySession(w http.ResponseWriter, r *http.Request, email string) error {
 	body, _ := json.Marshal(map[string]string{"email": email})
 	req, err := http.NewRequestWithContext(r.Context(), http.MethodPost,
 		strings.TrimRight(s.EngineProxyURL, "/")+"/api/v1/admin/auth/session", bytes.NewReader(body))
@@ -54,6 +64,9 @@ func (s *Server) engineSession(w http.ResponseWriter, r *http.Request) error {
 	}
 	if err := json.Unmarshal(raw, &env); err != nil || env.Code != 0 || env.Data == nil {
 		return httpx.Unavailable("ENGINE_UNAVAILABLE", "engine session invalid response")
+	}
+	if _, ok := env.Data["access_token"]; !ok {
+		return httpx.Unavailable("ENGINE_UNAVAILABLE", "engine session missing token")
 	}
 	httpx.WriteJSON(w, http.StatusOK, env.Data)
 	return nil
